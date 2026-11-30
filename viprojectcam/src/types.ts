@@ -108,7 +108,9 @@ export type Category = 'ip' | 'ptz' | 'termica' | 'lpr';
 
 export interface CameraProduct {
   id: string;
+  /** Ref. del fabricante: uso interno para buscar specs en su web; NO se muestra en la app. */
   manufacturerRef?: string;
+  /** Marca tal como la declara Visiotech (Atlas). */
   brand: string;
   family?: string;
   category: Category;

@@ -462,7 +462,7 @@ function cameraMarkers(cs: CameraState, selected: boolean, editable: boolean, to
       key: `cam:${cam.id}`,
       at: cam.position,
       draggable: canMove,
-      html: `<div class="cam-marker ${product.category} ${selected ? 'selected' : ''}">${n}</div><div class="cam-label">${esc(cam.label)} · ${esc(product.manufacturerRef ?? product.id)}</div>`,
+      html: `<div class="cam-marker ${product.category} ${selected ? 'selected' : ''}">${n}</div><div class="cam-label">${esc(cam.label)} · ${esc(product.id)}</div>`,
       onClick: () => st.select({ kind: 'camera', id: cam.id }),
       onDrag: (p) => st.updateCamera(cam.id, { position: p }),
     },

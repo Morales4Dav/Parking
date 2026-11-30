@@ -219,7 +219,7 @@ export async function generateReport(project: Project, author: User | undefined,
     y = subTitle(doc, `Cámaras (${states.length})`, 216, y + 4);
     doc.setFontSize(8.5);
     for (const s of states.slice(0, 18)) {
-      doc.text(`${s.cam.label}  ${s.product.manufacturerRef ?? s.product.id}`, 216, y);
+      doc.text(`${s.cam.label}  ${s.product.id}`, 216, y);
       doc.setTextColor(100, 116, 139);
       doc.text(CATEGORY_LABEL[s.product.category], 287, y, { align: 'right' });
       doc.setTextColor(15, 23, 42);
@@ -253,7 +253,7 @@ export async function generateReport(project: Project, author: User | undefined,
       head: [['Cn', 'Modelo', 'Tipo', 'Ubicación', 'Altura', 'Inclin.', 'Orientación', 'Lente', 'Alcance clave']],
       body: states.map((s) => [
         s.cam.label,
-        s.product.manufacturerRef ?? s.product.id,
+        s.product.id,
         `${CATEGORY_LABEL[s.product.category]} ${FORM_LABEL[s.product.form].toLowerCase()}`,
         `${s.cam.position.lat.toFixed(5)}, ${s.cam.position.lng.toFixed(5)}`,
         `${f1(s.cam.heightM)} m`,
@@ -293,14 +293,14 @@ export async function generateReport(project: Project, author: User | undefined,
       const b = sceneBounds(states, [s.cam.id])!;
       const snap = await captureMap(map, project, b, s.cam.id);
       doc.addPage();
-      header(doc, project, `${s.cam.label} · ${s.product.manufacturerRef ?? s.product.id}`, 3 + i, total);
+      header(doc, project, `${s.cam.label} · ${s.product.id}`, 3 + i, total);
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(15);
-      doc.text(`${s.cam.label} · ${s.product.manufacturerRef ?? s.product.id}`, 10, 23);
+      doc.text(`${s.cam.label} · ${s.product.id}`, 10, 23);
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(9);
       doc.setTextColor(100, 116, 139);
-      doc.text(`${s.product.brand} · ${CATEGORY_LABEL[s.product.category]} · Ref. Visiotech ${s.product.id}`, 10, 28);
+      doc.text(`${s.product.brand} · ${CATEGORY_LABEL[s.product.category]}`, 10, 28);
       doc.setTextColor(15, 23, 42);
       fitImage(doc, snap, 10, 32, 150, 108);
 

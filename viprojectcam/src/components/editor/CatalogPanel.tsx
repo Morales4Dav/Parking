@@ -55,7 +55,7 @@ export default function CatalogPanel({ project, readOnly }: { project: Project; 
           <span className="section-title">Catálogo CCTV</span>
           <span className="text-[11px] text-slate-500" title="El tipo de proyecto solo filtra">Tipo: {TYPE_LABEL[project.type]}</span>
         </div>
-        <input className="input" placeholder="Referencia, modelo o ref. fabricante" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input className="input" placeholder="Referencia Visiotech o modelo" value={q} onChange={(e) => setQ(e.target.value)} />
         <div className="mt-3 flex flex-wrap gap-1.5">
           {CHIPS.filter((c) => allowed.includes(c.id)).map((c) => (
             <button
@@ -100,9 +100,9 @@ export default function CatalogPanel({ project, readOnly }: { project: Project; 
                       className={`group flex items-center gap-2 rounded-xl border p-2.5 ${onMap.has(p.id) ? 'border-blue-600 bg-blue-50/40' : 'hover:border-slate-300'} ${readOnly ? '' : 'cursor-grab'}`}
                     >
                       <div className="min-w-0 flex-1">
-                        <div className="truncate text-sm font-semibold" title={p.id}>{p.manufacturerRef ?? p.id}</div>
+                        <div className="truncate text-sm font-semibold" title={p.id}>{p.id}</div>
+                        <div className="truncate text-[11px] font-medium text-slate-600">{p.brand}</div>
                         <div className="truncate text-xs text-slate-500">{CATEGORY_LABEL[p.category]} · {productSummary(p)}</div>
-                        {p.manufacturerRef && <div className="truncate text-[10px] text-slate-400">Ref. Visiotech {p.id}</div>}
                         {!p.active && <span className="text-[10px] font-semibold text-amber-700">No activo en web</span>}
                       </div>
                       {onMap.has(p.id) && <span className="rounded bg-blue-100 px-1.5 text-[10px] font-semibold text-blue-800">En mapa</span>}

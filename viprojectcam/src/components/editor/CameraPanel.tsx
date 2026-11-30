@@ -33,8 +33,8 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
             <span className="mr-1 rounded bg-navy px-1.5 py-0.5 text-white">{cam.label}</span>
             {p.brand} · {CATEGORY_LABEL[p.category]}
           </div>
-          <div className="truncate text-lg font-bold">{p.manufacturerRef ?? p.id}</div>
-          <div className="truncate text-xs text-slate-500">Ref. Visiotech {p.id}{p.family ? ` · ${p.family}` : ''}</div>
+          <div className="truncate text-lg font-bold">{p.id}</div>
+          {p.family && <div className="truncate text-xs text-slate-500">{p.family}</div>}
         </div>
       </div>
 

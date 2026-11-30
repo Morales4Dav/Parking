@@ -144,7 +144,7 @@ function ProjectPanel({ project, floor, readOnly }: { project: Project; floor: F
                   mapRef.current?.easeTo({ center: [d.position.lng, d.position.lat] });
                 }}>
                   <span className="rounded bg-navy px-1.5 text-xs font-bold text-white">{d.label}</span>
-                  <span className="truncate">{p?.manufacturerRef ?? d.productId}</span>
+                  <span className="truncate">{d.productId}<span className="ml-1 text-xs text-slate-500">{p?.brand}</span></span>
                 </button>
               </li>
             );
