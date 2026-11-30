@@ -24,8 +24,8 @@ El repositorio es público, así que el catálogo de Visiotech **no se sube**. P
 
 ```bash
 pip install pandas openpyxl
-python3 scripts/import_catalog.py /ruta/CATALOG.xlsx --plantilla plantilla_fichas.xlsx   # crea el Excel a rellenar
-python3 scripts/import_catalog.py /ruta/CATALOG.xlsx --fichas fichas_rellenas.xlsx        # aplica las fichas
+python3 scripts/import_catalog.py /ruta/CATALOG.xlsx --plantilla fichas_y_calculos.xlsx  # libro con fórmulas DORI / noche / Johnson
+python3 scripts/import_catalog.py /ruta/CATALOG.xlsx --fichas fichas_y_calculos.xlsx     # aplica las filas que ya no son «Estimado…»
 ```
 
 **DORI sin ficha**: con focal + ancho de sensor (o tamaño de píxel) + resolución H se calcula
