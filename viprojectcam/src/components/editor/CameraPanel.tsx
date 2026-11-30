@@ -3,7 +3,7 @@ import { useStore } from '../../store/store';
 import { CATEGORY_LABEL, FORM_LABEL } from '../../data/catalog';
 import { cameraState } from '../../lib/scene';
 import {
-  DORI_COLOR, DORI_LABEL, DORI_ORDER, DORI_PPM, cardinal, normalizeBearing, platePixels,
+  DORI_COLOR, DORI_LABEL, DORI_ORDER, DORI_PPM, NIGHT_FACTOR, cardinal, nightRange, normalizeBearing, platePixels,
 } from '../../lib/optics';
 import { fmtM } from '../../lib/geo';
 import { sideViewSvg } from '../../lib/sideView';
@@ -113,12 +113,17 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
       ) : (
         <Section title="DORI · EN 62676-4" right={<SourceBadge s={o.doriSource} />}>
           <ul className="space-y-1.5 text-sm">
+            <li className="flex text-[11px] font-semibold uppercase text-slate-400">
+              <span className="ml-auto w-14 text-right">Día</span>
+              <span className="w-14 text-right" title={`mín(día × ${NIGHT_FACTOR}, IR). Factor a validar con pruebas`}>Noche*</span>
+            </li>
             {DORI_ORDER.map((k) => (
               <li key={k} className="flex items-center gap-2">
                 <span className="h-3 w-3 rounded-sm" style={{ background: DORI_COLOR[k] }} />
                 <span>{DORI_LABEL[k]}</span>
                 <span className="text-xs text-slate-500">{n1(DORI_PPM[k])} px/m</span>
-                <b className="ml-auto">{fmtM(o.dori[k], 0)}</b>
+                <b className="ml-auto w-14 text-right">{fmtM(o.dori[k], 0)}</b>
+                <span className="w-14 text-right text-slate-600">{fmtM(nightRange(o.dori[k], p.irM), 0)}</span>
               </li>
             ))}
             <li className="flex items-center gap-2">
@@ -126,6 +131,7 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
               <span>Zona ciega (altura {n1(cam.heightM)} m)</span>
               <b className="ml-auto">{fmtM(o.blindM)}</b>
             </li>
+            <li className="text-[11px] text-slate-500">* Noche = mín(día × {NIGHT_FACTOR}, alcance IR{p.irM ? ` ${p.irM} m` : ''}). Factor provisional, pendiente de validar con pruebas.</li>
             {Number.isFinite(o.farM) && o.farM < o.dori.D && (
               <li className="rounded bg-amber-50 px-2 py-1 text-xs text-amber-800">
                 Con {cam.tiltDeg}° de inclinación el rayo superior toca el suelo a {fmtM(o.farM)}: el cono se recorta ahí.

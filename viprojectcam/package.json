@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "build:single": "tsc --noEmit -p . && vite build --mode single"
   },
   "dependencies": {
     "@turf/turf": "7.1.0",
@@ -30,6 +31,7 @@
     "tailwindcss": "3.4.15",
     "typescript": "5.6.3",
     "vite": "5.4.11",
+    "vite-plugin-singlefile": "^2.0.3",
     "vitest": "2.1.5"
   }
 }

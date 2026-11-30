@@ -14,7 +14,10 @@ npm install
 npm run dev      # http://localhost:5173
 npm test         # tests de las fórmulas (optics / geo)
 npm run build
+npm run build:single   # un único HTML autocontenido en dist-single/ (se abre con doble clic, sin servidor)
 ```
+
+El HTML único incluye el catálogo local si existe: **no publicarlo** (lleva datos internos).
 
 Sin backend: los datos se guardan en IndexedDB del navegador. Se pueden exportar/importar proyectos en JSON.
 

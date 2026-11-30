@@ -19,6 +19,10 @@ export const DORI_ORDER: (keyof DORI)[] = ['I', 'R', 'O', 'D'];
 export const PERSON_HEIGHT_M = 1.8;
 export const VEHICLE_HEIGHT_M = 1.5;
 export const PLATE_WIDTH_M = 0.52;
+/** Factor de noche (IR): pérdida de nitidez de noche. Supuesto inicial, A VALIDAR con pruebas. */
+export const NIGHT_FACTOR = 0.7;
+/** Alcance de noche = mín(DORI día × factor, alcance IR). */
+export const nightRange = (dayM: number, irM?: number) => Math.min(dayM * NIGHT_FACTOR, irM ?? Infinity);
 
 const rad = (d: number) => (d * Math.PI) / 180;
 const deg = (r: number) => (r * 180) / Math.PI;
