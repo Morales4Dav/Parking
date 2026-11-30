@@ -63,7 +63,7 @@ NOT_CAMERA = re.compile(
     r"ups|cable|lens ?cover|bag|neckstrap|eyepiece|charger|batter|switch|hdd|disk|kit|monocular|binocular|visor|scope|"
     r"clip-on|recorder|server|decoder|encoder|joystick|power ?supply|housing|enclosure|illuminator|adapter|pole|"
     r"display|intercom|doorbell|alarm|sensor only|blackbody|spare|module card|parking|marketing|clip|sport camera|"
-    r"body ?cam|dash ?cam|mobile)",
+    r"body ?cam|dash ?cam|mobile|access\b|bridge|antenna|reader|sensor\b|halo\b)",
     re.I,
 )
 IS_CAMERA = re.compile(r"\b(dome|bullet|turret|ptz|pt|fisheye|thermal|camera|cam|indoorcam|outdoorcam|anpr|lpr|box camera|minidome|speed ?dome|cube|eyeball|multisensor|panoramic|panovu|traffic\w*|bispec|pinhole|tcm|positioning system|people count\w*)\b|360\s*[º°]", re.I)

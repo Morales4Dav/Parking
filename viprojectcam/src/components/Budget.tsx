@@ -44,7 +44,6 @@ export default function Budget() {
         </div>
         <div className="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           Precios desactivados: se activarán cuando conectemos la tarifa diaria de Visiotech (PVD / PVI según el cliente).
-          Las referencias entre [corchetes] son genéricas y faltan por concretar.
         </div>
         <div className="overflow-hidden rounded-2xl border bg-white">
           <table className="w-full text-sm">
@@ -60,11 +59,11 @@ export default function Budget() {
                   {ls.map((l) => (
                     <tr key={l.key}>
                       <td className="px-5 py-2">
-                        <b className={l.placeholder ? 'text-slate-700' : ''}>{l.reference}</b>
+                        <b>{l.reference}</b>
                         <div className="text-xs text-slate-500">{l.description}</div>
                       </td>
                       <td>{l.cameras.length ? <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs font-semibold">{l.cameras.join(', ')}</span> : '—'}</td>
-                      <td><span className={`rounded px-2 py-0.5 text-xs font-semibold ${l.origin === 'Del plano' ? 'bg-blue-100 text-blue-800' : 'bg-purple-100 text-purple-800'}`}>{l.origin}</span></td>
+                      <td><span className="rounded bg-blue-100 px-2 py-0.5 text-xs font-semibold text-blue-800">{l.origin}</span></td>
                       <td className="px-5 text-right">
                         <div className="inline-flex items-center gap-2 rounded-lg border px-2 py-1">
                           <button disabled={!editable} onClick={() => setUnits(l.key, l.units - 1)}>−</button>

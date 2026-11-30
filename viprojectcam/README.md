@@ -56,7 +56,7 @@ Las fichas verificadas de `specs-verified.json` siempre mandan.
 | Muros con sombra 2D recortada al cono y objetivo "Obstruido" | ✅ |
 | Regla en metros, anotaciones de texto | ✅ |
 | Plano PNG/JPG/PDF (1.ª página) sobre mapa o suelto; mover, rotar, opacidad, bloquear; calibración por cota | ✅ |
-| Presupuesto agrupado sin precios, unidades editables → Excel | ✅ |
+| Presupuesto (solo cámaras, sin precios), unidades editables → Excel | ✅ |
 | Informe PDF A4 apaisado: plano general + resumen + una página por cámara con su recorte | ✅ |
 | Usuarios simulados, roles, compartir con usuario/equipo (ver/editar), solo lectura | ✅ |
 | Asistentes perímetro/LPR, 3D, DWG/DXF, precios, multiplanta, cableado, grabación | Fase 2 |
@@ -87,5 +87,5 @@ src/
 - **Térmicas**: se dibujan con los alcances Johnson (persona) de ficha y aviso de "no prometer Johnson"; alcance con analítica en fase 2.
 - **Calibración**: el punto P1 queda fijo en el mapa al reescalar. La comparación con el satélite (aviso > 3 %) se muestra; en la primera calibración es orientativa porque el plano aún no está situado.
 - **Excel**: se usa `xlsx@0.18.5` de npm solo para escribir (el CDN oficial de SheetJS no era accesible). Cambiar a la versión del CDN o a ExcelJS antes de producción.
-- Las referencias de accesorios/NVR/switch son genéricas entre `[corchetes]` hasta conectar el catálogo real.
+- El presupuesto lista **solo cámaras IP** (sin soportes, cajas, grabadores, switch ni licencias).
 - Marca **Sunell** marcada con `*` (pendiente de confirmar nombre). **ThermTec** confirmada (en el brief aparecía como "Tertec").
