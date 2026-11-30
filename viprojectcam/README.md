@@ -63,4 +63,4 @@ src/
 - **Calibración**: el punto P1 queda fijo en el mapa al reescalar. La comparación con el satélite (aviso > 3 %) se muestra; en la primera calibración es orientativa porque el plano aún no está situado.
 - **Excel**: se usa `xlsx@0.18.5` de npm solo para escribir (el CDN oficial de SheetJS no era accesible). Cambiar a la versión del CDN o a ExcelJS antes de producción.
 - Las referencias de accesorios/NVR/switch son genéricas entre `[corchetes]` hasta conectar el catálogo real.
-- Marcas **Tertec** y **Sunell** marcadas con `*` (pendiente de confirmar nombre).
+- Marca **Sunell** marcada con `*` (pendiente de confirmar nombre). **ThermTec** confirmada (en el brief aparecía como "Tertec").

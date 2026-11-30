@@ -11,7 +11,7 @@ export const BRANDS: { name: string; note?: string; pending?: boolean }[] = [
   { name: 'Safire Smart' },
   { name: 'Milesight' },
   { name: 'X-Security' },
-  { name: 'Tertec', pending: true },
+  { name: 'ThermTec' },
   { name: 'Sunell', pending: true },
   { name: 'VCA' },
   { name: 'Avigilon' },
