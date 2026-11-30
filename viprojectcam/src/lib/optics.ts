@@ -55,6 +55,25 @@ export const SENSOR_WIDTH_MM: Record<string, number> = {
   '2/3"': 8.8,
 };
 
+/** Ancho de sensor de un producto: explícito, por tamaño de píxel o por formato nominal. */
+export function sensorWidthOf(p: CameraProduct): { mm: number; source: Source } | null {
+  if (p.sensorWidthMm) return { mm: p.sensorWidthMm, source: 'ficha' };
+  if (p.pixelPitchUm) return { mm: (p.resolution.w * p.pixelPitchUm) / 1000, source: 'ficha' };
+  const m = p.sensor.match(/1\/\d+(?:[.,]\d+)?"|2\/3"/);
+  const w = m ? SENSOR_WIDTH_MM[m[0].replace(',', '.')] : undefined;
+  return w ? { mm: w, source: 'regla' } : null;
+}
+
+/**
+ * DORI con lente + sensor + resolución (sin usar el HFOV real):
+ * distancia = f · pxH / (anchoSensor · umbral). Es como calculan los fabricantes
+ * (p. ej. DS-2CD2143G2-I 4 mm, sensor 2688 px × 2,0 µm → D 80 / O 32 / R 16 / I 8 m, igual que su ficha).
+ */
+export function doriFromSensor(focalMm: number, pxH: number, sensorWidthMm: number): DORI {
+  const d = (ppm: number) => (focalMm * pxH) / (sensorWidthMm * ppm);
+  return { I: d(DORI_PPM.I), R: d(DORI_PPM.R), O: d(DORI_PPM.O), D: d(DORI_PPM.D) };
+}
+
 export const hfovFromSensor = (sensorWidthMm: number, focalMm: number) =>
   deg(2 * Math.atan(sensorWidthMm / (2 * focalMm)));
 
@@ -181,7 +200,8 @@ export function cameraOptics(p: CameraProduct, cam: PlacedCamera): CameraOptics 
     dori = p.dori.atMax;
     doriSource = p.sources.dori ?? 'ficha';
   } else {
-    dori = computeDori(pxH, hfov);
+    const sw = cam.hfovOverrideDeg == null ? sensorWidthOf(p) : null;
+    dori = sw ? doriFromSensor(focal, pxH, sw.mm) : computeDori(pxH, hfov);
     doriSource = 'calculado';
   }
 

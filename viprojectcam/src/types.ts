@@ -117,6 +117,10 @@ export interface CameraProduct {
   form: 'domo' | 'bullet' | 'turret' | 'ptz' | 'fisheye' | 'otra';
   resolution: { mp: number; w: number; h: number };
   sensor: string;
+  /** Ancho activo del sensor (mm). Si no viene, se deduce del tamaño de píxel o del formato. */
+  sensorWidthMm?: number;
+  /** Tamaño de píxel (µm): ancho = pxH · pitch. */
+  pixelPitchUm?: number;
   lens: { type: 'fija' | 'varifocal' | 'motorizada'; minMm: number; maxMm: number };
   hfovDeg: { atMin: number; atMax?: number };
   vfovDeg?: { atMin: number; atMax?: number };

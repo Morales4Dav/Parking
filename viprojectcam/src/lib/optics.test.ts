@@ -5,7 +5,7 @@ const CATALOG = seed as unknown as CameraProduct[];
 import type { PlacedCamera } from '../types';
 import {
   blindZone, blurFace, blurPlate, cameraOptics, cardinal, computeDori, distanceForPpm,
-  doriLevelAt, focalForHfov, hfovAtFocal, lensFromReference, ppmAt, sceneWidth,
+  doriFromSensor, doriLevelAt, focalForHfov, hfovFromSensor, hfovAtFocal, lensFromReference, ppmAt, sceneWidth,
 } from './optics';
 
 const prod = (id: string) => CATALOG.find((p) => p.id === id)!;
@@ -45,6 +45,20 @@ describe('prioridad de la ficha', () => {
   it('nivel DORI a 16 m con la 2143 es Observación', () => {
     expect(doriLevelAt(16, { D: 67, O: 26, R: 13, I: 6 })).toBe('O');
     expect(doriLevelAt(80, { D: 67, O: 26, R: 13, I: 6 })).toBeNull();
+  });
+});
+
+describe('DORI con lente + sensor + resolución', () => {
+  it('reproduce la ficha de la DS-2CD2143G2-I 4 mm (2688 px × 2,0 µm)', () => {
+    const d = doriFromSensor(4, 2688, 2688 * 0.002);
+    expect(d.D).toBeCloseTo(80, 1);
+    expect(d.O).toBeCloseTo(32, 1);
+    expect(d.R).toBeCloseTo(16, 1);
+    expect(d.I).toBeCloseTo(8, 1);
+  });
+  it('equivale a usar el HFOV de la fórmula del sensor', () => {
+    const h = hfovFromSensor(5.1, 6);
+    expect(doriFromSensor(6, 2560, 5.1).D).toBeCloseTo(computeDori(2560, h).D, 6);
   });
 });
 

@@ -13,7 +13,8 @@ export const CATALOG_IS_LOCAL = !!imported;
 /** Marcas CCTV en el orden del árbol. Hikvision unifica Value, Pro y Solutions. */
 export const BRANDS: { name: string; note?: string; pending?: boolean }[] = [
   { name: 'Hikvision', note: 'incl. Value, Pro y Solutions' },
-  { name: 'EasyIP' },
+  { name: 'HiLook' },
+  { name: 'EasyP' },
   { name: 'Uniview' },
   { name: 'Safire Smart' },
   { name: 'Milesight' },

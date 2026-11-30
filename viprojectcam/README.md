@@ -24,8 +24,13 @@ El repositorio es público, así que el catálogo de Visiotech **no se sube**. P
 
 ```bash
 pip install pandas openpyxl
-python3 scripts/import_catalog.py /ruta/CATALOG.xlsx
+python3 scripts/import_catalog.py /ruta/CATALOG.xlsx --plantilla plantilla_fichas.xlsx   # crea el Excel a rellenar
+python3 scripts/import_catalog.py /ruta/CATALOG.xlsx --fichas fichas_rellenas.xlsx        # aplica las fichas
 ```
+
+**DORI sin ficha**: con focal + ancho de sensor (o tamaño de píxel) + resolución H se calcula
+`distancia = focal · pxH / (anchoSensor · umbral)`. Con la DS-2CD2143G2-I 4 mm (2688 px × 2,0 µm) da exactamente su ficha
+(80 / 32 / 16 / 8 m). En gran angular la ficha puede diferir (2,8 mm: 56 m calculado frente a 67 m de ficha), por eso la ficha manda.
 
 Genera `src/data/catalog.local.json` y `docs/catalog-import-report.local.md` (ignorados por git). Solo lee
 referencia, ref. fabricante, descripción, proveedor, estado y WEB; nunca costes, márgenes ni precios.

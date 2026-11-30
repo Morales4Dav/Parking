@@ -2,7 +2,10 @@
 """
 Genera src/data/catalog.local.json (NO se sube al repo) a partir de CATALOG.xlsx (maestro de Visiotech).
 
-    python3 scripts/import_catalog.py /ruta/CATALOG.xlsx
+    python3 scripts/import_catalog.py /ruta/CATALOG.xlsx [--fichas fichas.xlsx] [--plantilla plantilla.xlsx]
+
+--plantilla  crea un Excel con una fila por cámara para rellenar los datos de ficha.
+--fichas     lee ese Excel relleno; sus datos mandan sobre lo estimado (fuente: ficha).
 
 - Solo lee columnas de producto: Visiotech model, Supplier model, Category (descripción),
   Supplier, odoo status y WEB. **Nunca** copia costes, márgenes, stock ni precios.
@@ -40,8 +43,9 @@ BRAND_PREFIXES: list[tuple[str, str, str, str | None]] = [
     ("IDS-", r"HIKVISION", "Hikvision", None),
     ("DS-", r"HIKVISION", "Hikvision", None),
     ("AE-", r"HIKVISION", "Hikvision", None),
-    ("IPC-", r"HIKVISION-HILOOK", "Hikvision", "HiLook"),
-    ("SF-", r"TVT|SAFIRE", "Safire Smart", None),
+    ("IPC-", r"HIKVISION-HILOOK", "HiLook", None),
+    ("EP-", r"LONGSE", "EasyP", None),
+    ("SF-", r"TVT|SAFIRE|LONGSE", "Safire Smart", None),
     ("UV-", r"UNIVIEW", "Uniview", None),
     ("MS-", r"MILESIGHT", "Milesight", None),
     ("XS-", r"DAHUA", "X-Security", None),
@@ -160,11 +164,139 @@ def johnson(f_mm: float, pitch_um: float):
     return {"det": [calc(0.75, 1.5), calc(2.3, 1.5)], "rec": [calc(0.75, 6), calc(2.3, 6)], "ide": [calc(0.75, 12), calc(2.3, 12)]}
 
 
+# ---------- plantilla de fichas ----------
+
+FICHA_COLS = [
+    ("Ref. Visiotech", 26, None), ("Marca", 13, None), ("Categoría", 9, None), ("Descripción", 44, None),
+    ("Ref. fabricante (para buscar)", 24, None),
+    ("Sensor (formato, p. ej. 1/2.8\")", 14, "sensor"), ("Ancho sensor (mm)", 10, "sensorWidthMm"), ("Tamaño píxel (µm)", 10, "pixelPitchUm"),
+    ("Resolución H (px)", 10, "w"), ("Resolución V (px)", 10, "h"),
+    ("Focal mín (mm)", 9, "fmin"), ("Focal máx (mm)", 9, "fmax"),
+    ("HFOV a focal mín (°)", 10, "hmin"), ("HFOV a focal máx (°)", 10, "hmax"), ("VFOV a focal mín (°)", 10, "vmin"), ("VFOV a focal máx (°)", 10, "vmax"),
+    ("IR (m)", 7, "ir"),
+    ("DORI D focal mín (m)", 9, "Dmin"), ("DORI O focal mín (m)", 9, "Omin"), ("DORI R focal mín (m)", 9, "Rmin"), ("DORI I focal mín (m)", 9, "Imin"),
+    ("DORI D focal máx (m)", 9, "Dmax"), ("DORI O focal máx (m)", 9, "Omax"), ("DORI R focal máx (m)", 9, "Rmax"), ("DORI I focal máx (m)", 9, "Imax"),
+    ("Térmica: resolución H (px)", 10, "tw"), ("Térmica: resolución V (px)", 10, "th"), ("Térmica: píxel (µm)", 9, "tpitch"),
+    ("Johnson detección persona (m)", 10, "jdp"), ("Johnson detección vehículo (m)", 10, "jdv"),
+    ("Johnson reconocimiento persona (m)", 10, "jrp"), ("Johnson reconocimiento vehículo (m)", 10, "jrv"),
+    ("Johnson identificación persona (m)", 10, "jip"), ("Johnson identificación vehículo (m)", 10, "jiv"),
+    ("Fuente (ficha / web / URL)", 30, None), ("Notas", 30, None),
+]
+
+
+def write_template(products: list[dict], path: str):
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.utils import get_column_letter
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Fichas"
+    ws.append([c[0] for c in FICHA_COLS])
+    for i, (_, w, _) in enumerate(FICHA_COLS, 1):
+        ws.column_dimensions[get_column_letter(i)].width = w
+        cell = ws.cell(row=1, column=i)
+        cell.font = Font(bold=True, color="FFFFFF")
+        cell.fill = PatternFill("solid", fgColor="0B1633" if i <= 5 else "1D4ED8")
+        cell.alignment = Alignment(wrap_text=True, vertical="center")
+    ws.row_dimensions[1].height = 48
+    ws.freeze_panes = "B2"
+    for p in products:
+        if p.get("notInCatalog"):
+            continue
+        ws.append([p["id"], p["brand"], p["category"], p.get("description", ""), p.get("manufacturerRef", "")])
+    ws.auto_filter.ref = ws.dimensions
+    info = wb.create_sheet("Instrucciones")
+    for line in [
+        "Una fila por cámara (referencia Visiotech). Rellena solo lo que venga en la ficha; deja en blanco lo demás.",
+        "Columnas azul oscuro: identificación (no tocar). Columnas azules: datos de ficha.",
+        "Varifocales: rellena DORI y HFOV a focal mín. y máx. Fijas: solo 'focal mín.'.",
+        "Si la ficha no trae DORI, con focal + (ancho de sensor o tamaño de píxel) + resolución H se calcula:",
+        "   distancia = focal · pxH / (ancho sensor · umbral)   umbrales: D 25, O 62,5, R 125, I 250 px/m",
+        "Sensor: basta el formato (1/3\", 1/2.8\"…) pero es más exacto el tamaño de píxel (µm) o el ancho en mm.",
+        "Térmicas: resolución térmica, píxel (µm) y los alcances Johnson persona / vehículo de la ficha.",
+        "Usa punto o coma decimal indistintamente.",
+    ]:
+        info.append([line])
+    info.column_dimensions["A"].width = 120
+    wb.save(path)
+
+
+def num(v):
+    if v is None or (isinstance(v, float) and math.isnan(v)):
+        return None
+    s = str(v).strip().replace(",", ".")
+    if not s:
+        return None
+    try:
+        return float(s)
+    except ValueError:
+        return None
+
+
+def apply_fichas(products: dict[str, dict], path: str) -> int:
+    df = pd.read_excel(path, sheet_name="Fichas", dtype=str)
+    keys = {c[0]: c[2] for c in FICHA_COLS}
+    applied = 0
+    for _, row in df.iterrows():
+        ref = clean(row.get("Ref. Visiotech"))
+        p = products.get(ref.upper())
+        if not p:
+            continue
+        v = {keys[c]: row[c] for c in df.columns if keys.get(c)}
+        n = {k: num(x) for k, x in v.items() if k != "sensor"}
+        if not any(x is not None for x in n.values()) and not clean(v.get("sensor")):
+            continue
+        applied += 1
+        src = p.setdefault("sources", {})
+        pending = set(p.get("specsPending", []))
+        if clean(v.get("sensor")):
+            p["sensor"] = clean(v["sensor"]); src["sensor"] = "ficha"; pending.discard("sensor")
+        for k in ("sensorWidthMm", "pixelPitchUm"):
+            if n.get(k):
+                p[k] = n[k]; pending.discard("sensor")
+        if n.get("w") and n.get("h"):
+            mp = p.get("resolution", {}).get("mp") or round(n["w"] * n["h"] / 1e6, 1)
+            p["resolution"] = {"mp": mp, "w": int(n["w"]), "h": int(n["h"])}
+            src["resolution"] = "ficha"; pending.discard("resolución")
+        if n.get("fmin"):
+            fmax = n.get("fmax") or n["fmin"]
+            p["lens"] = {"type": "varifocal" if fmax > n["fmin"] else "fija", "minMm": n["fmin"], "maxMm": fmax}
+            if p.get("category") in ("ptz", "lpr") and fmax > n["fmin"]:
+                p["lens"]["type"] = "motorizada"
+            src["lens"] = "ficha"
+        if n.get("hmin"):
+            p["hfovDeg"] = {"atMin": n["hmin"], **({"atMax": n["hmax"]} if n.get("hmax") else {})}
+            src["hfov"] = "ficha"; pending.discard("ángulo")
+        if n.get("vmin"):
+            p["vfovDeg"] = {"atMin": n["vmin"], **({"atMax": n["vmax"]} if n.get("vmax") else {})}
+        if n.get("ir"):
+            p["irM"] = n["ir"]; src["ir"] = "ficha"
+        if all(n.get(k) for k in ("Dmin", "Omin", "Rmin", "Imin")):
+            dori = {"atMin": {"D": n["Dmin"], "O": n["Omin"], "R": n["Rmin"], "I": n["Imin"]}}
+            if all(n.get(k) for k in ("Dmax", "Omax", "Rmax", "Imax")):
+                dori["atMax"] = {"D": n["Dmax"], "O": n["Omax"], "R": n["Rmax"], "I": n["Imax"]}
+            p["dori"] = dori; src["dori"] = "ficha"; pending.discard("DORI")
+        elif (p.get("sensorWidthMm") or p.get("pixelPitchUm")) and n.get("w"):
+            pending.discard("DORI")  # se calcula en la app con lente + sensor + resolución
+        if n.get("tw") and n.get("th"):
+            t = p.setdefault("thermal", {})
+            t.update({"w": int(n["tw"]), "h": int(n["th"])})
+            if n.get("tpitch"):
+                t["pitchUm"] = n["tpitch"]
+            pending.discard("resolución térmica")
+        if all(n.get(k) for k in ("jdp", "jdv", "jrp", "jrv", "jip", "jiv")) and p.get("thermal"):
+            p["thermal"]["johnson"] = {"det": [n["jdp"], n["jdv"]], "rec": [n["jrp"], n["jrv"]], "ide": [n["jip"], n["jiv"]]}
+            pending.discard("johnson de ficha")
+        p["specsPending"] = sorted(pending)
+    return applied
+
+
 def clean(s) -> str:
     return re.sub(r"\s+", " ", str(s)).strip() if isinstance(s, str) else ""
 
 
-def main(path: str):
+def main(path: str, fichas: str | None = None, plantilla: str | None = None):
     df = pd.read_excel(path, sheet_name="Catalog", usecols=COLS, dtype=str)
     total = len(df)
     df = df.fillna("")
@@ -264,7 +396,11 @@ def main(path: str):
         else:
             products[key] = {**v, "specsPending": [], "notInCatalog": True, "active": False}
 
+    applied = apply_fichas(products, fichas) if fichas else 0
     out = sorted(products.values(), key=lambda p: (p["brand"], p["category"], p["id"]))
+    if plantilla:
+        write_template(out, plantilla)
+        print(f"Plantilla de fichas → {plantilla}")
     OUT_JSON.write_text(json.dumps(out, ensure_ascii=False, indent=0) + "\n", encoding="utf-8")
 
     by_brand = Counter(p["brand"] for p in out)
@@ -276,7 +412,7 @@ def main(path: str):
         f"Origen: `CATALOG.xlsx` ({total} filas). Generado por `scripts/import_catalog.py`.",
         "Solo se leen columnas de producto (referencia, ref. fabricante, descripción, proveedor, estado, WEB): ni costes ni precios.",
         "",
-        f"**{len(out)} cámaras** en `src/data/catalog.json` · {merged} con ficha verificada · **{pending_n} con datos técnicos pendientes**.",
+        f"**{len(out)} cámaras** en `src/data/catalog.local.json` · {merged} con ficha verificada · {applied} completadas desde el Excel de fichas · **{pending_n} con datos técnicos pendientes**.",
         "",
         "## Por marca",
         "",
@@ -308,6 +444,11 @@ def main(path: str):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        sys.exit(__doc__)
-    main(sys.argv[1])
+    import argparse
+
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("catalog")
+    ap.add_argument("--fichas")
+    ap.add_argument("--plantilla")
+    a = ap.parse_args()
+    main(a.catalog, a.fichas, a.plantilla)
