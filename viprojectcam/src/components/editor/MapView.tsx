@@ -1,0 +1,625 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import maplibregl, { type GeoJSONSource, type ImageSource, type Map as MlMap, type StyleSpecification } from 'maplibre-gl';
+import type { Floor, LatLng, Project } from '../../types';
+import { useStore, type Tool } from '../../store/store';
+import { buildScene, rulerLength, type CameraState } from '../../lib/scene';
+import {
+  angleDiff, bearingDeg, dest, distM, fmtM, imagePxToLatLng, latLngToImagePx,
+  metersPerPixelFromCalibration, overlayCorners, toPos,
+} from '../../lib/geo';
+import { focalForHfov, hfovAtFocal } from '../../lib/optics';
+import { mapRef } from '../../lib/mapRef';
+import { defaultCamera } from './placement';
+
+/* ---------------- estilo base ---------------- */
+
+const STYLE: StyleSpecification = {
+  version: 8,
+  sources: {
+    osm: {
+      type: 'raster',
+      tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
+      tileSize: 256,
+      maxzoom: 19,
+      attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+    },
+    esri: {
+      type: 'raster',
+      tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+      tileSize: 256,
+      maxzoom: 19,
+      attribution: 'Imágenes © Esri, Maxar, Earthstar Geographics y la comunidad de usuarios GIS',
+    },
+  },
+  layers: [
+    { id: 'bg', type: 'background', paint: { 'background-color': '#eef2f6' } },
+    { id: 'osm', type: 'raster', source: 'osm', layout: { visibility: 'none' } },
+    { id: 'esri', type: 'raster', source: 'esri', layout: { visibility: 'none' } },
+  ],
+};
+
+const EMPTY = { type: 'FeatureCollection', features: [] } as GeoJSON.FeatureCollection;
+const SOURCES = ['bands', 'blind', 'shadows', 'outlines', 'ir', 'walls', 'rulers', 'rulerEnds', 'targets', 'draft'] as const;
+
+function hatch(color: string, bg: string | null, size = 8, lw = 2) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d')!;
+  if (bg) { g.fillStyle = bg; g.fillRect(0, 0, size, size); }
+  g.strokeStyle = color;
+  g.lineWidth = lw;
+  g.beginPath();
+  g.moveTo(0, size); g.lineTo(size, 0);
+  g.moveTo(-size / 2, size / 2); g.lineTo(size / 2, -size / 2);
+  g.moveTo(size / 2, size * 1.5); g.lineTo(size * 1.5, size / 2);
+  g.stroke();
+  return { width: size, height: size, data: new Uint8Array(g.getImageData(0, 0, size, size).data.buffer) };
+}
+
+function addVectorLayers(map: MlMap) {
+  map.addImage('hatch-dark', hatch('rgba(15,23,42,0.85)', 'rgba(15,23,42,0.35)'));
+  map.addImage('hatch-gray', hatch('rgba(71,85,105,0.9)', 'rgba(148,163,184,0.35)', 6, 1.5));
+  for (const s of SOURCES) map.addSource(s, { type: 'geojson', data: EMPTY });
+  map.addLayer({ id: 'bands', type: 'fill', source: 'bands', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': ['get', 'opacity'] } });
+  map.addLayer({ id: 'blind', type: 'fill', source: 'blind', paint: { 'fill-pattern': 'hatch-gray', 'fill-opacity': ['get', 'opacity'] } });
+  map.addLayer({ id: 'shadows', type: 'fill', source: 'shadows', paint: { 'fill-pattern': 'hatch-dark', 'fill-opacity': ['get', 'opacity'] } });
+  map.addLayer({
+    id: 'outlines', type: 'line', source: 'outlines',
+    paint: { 'line-color': '#0b1633', 'line-width': ['case', ['get', 'selected'], 2, 1], 'line-opacity': ['*', 0.7, ['get', 'opacity']] },
+  });
+  map.addLayer({ id: 'ir', type: 'line', source: 'ir', paint: { 'line-color': '#dc2626', 'line-width': 2, 'line-dasharray': [2, 2], 'line-opacity': ['get', 'opacity'] } });
+  map.addLayer({ id: 'targets', type: 'line', source: 'targets', paint: { 'line-color': ['case', ['get', 'obstructed'], '#dc2626', '#1d4ed8'], 'line-width': 2, 'line-dasharray': [2, 1.5] } });
+  map.addLayer({
+    id: 'walls', type: 'line', source: 'walls', layout: { 'line-cap': 'round' },
+    paint: {
+      'line-color': ['case', ['get', 'selected'], '#1d4ed8', ['==', ['get', 'kind'], 'valla'], '#475569', '#0f172a'],
+      'line-width': ['match', ['get', 'kind'], 'valla', 3, 'columna', 8, 5],
+    },
+  });
+  map.addLayer({ id: 'walls-hit', type: 'line', source: 'walls', paint: { 'line-color': '#000', 'line-opacity': 0, 'line-width': 16 } });
+  map.addLayer({ id: 'rulers', type: 'line', source: 'rulers', paint: { 'line-color': ['case', ['get', 'selected'], '#1d4ed8', '#0b1633'], 'line-width': 2, 'line-dasharray': [3, 2] } });
+  map.addLayer({ id: 'rulers-hit', type: 'line', source: 'rulers', paint: { 'line-color': '#000', 'line-opacity': 0, 'line-width': 12 } });
+  map.addLayer({ id: 'rulerEnds', type: 'circle', source: 'rulerEnds', paint: { 'circle-radius': 4, 'circle-color': '#fff', 'circle-stroke-color': '#0b1633', 'circle-stroke-width': 2 } });
+  map.addLayer({ id: 'draft', type: 'line', source: 'draft', paint: { 'line-color': '#1d4ed8', 'line-width': 3, 'line-dasharray': [2, 1] } });
+}
+
+/* ---------------- marcadores sincronizados ---------------- */
+
+interface MarkerSpec {
+  key: string;
+  at: LatLng;
+  html: string;
+  draggable?: boolean;
+  anchor?: maplibregl.PositionAnchor;
+  onDrag?: (p: LatLng) => void;
+  onDragEnd?: (p: LatLng) => void;
+  onClick?: () => void;
+}
+
+function useMarkers(map: MlMap | null, specs: MarkerSpec[]) {
+  const reg = useRef(new Map<string, { m: maplibregl.Marker; html: string; drag: boolean }>());
+  const latest = useRef(new Map<string, MarkerSpec>());
+  useEffect(() => {
+    if (!map) return;
+    const next = new Map(specs.map((s) => [s.key, s]));
+    latest.current = next;
+    for (const [k, v] of reg.current) {
+      if (!next.has(k)) { v.m.remove(); reg.current.delete(k); }
+    }
+    for (const s of specs) {
+      let r = reg.current.get(s.key);
+      if (!r) {
+        const el = document.createElement('div');
+        el.className = 'mk';
+        el.innerHTML = s.html;
+        const m = new maplibregl.Marker({ element: el, draggable: !!s.draggable, anchor: s.anchor ?? 'center' }).setLngLat(toPos(s.at) as [number, number]).addTo(map);
+        const key = s.key;
+        m.on('drag', () => { const ll = m.getLngLat(); latest.current.get(key)?.onDrag?.({ lat: ll.lat, lng: ll.lng }); });
+        m.on('dragend', () => { const ll = m.getLngLat(); latest.current.get(key)?.onDragEnd?.({ lat: ll.lat, lng: ll.lng }); });
+        el.addEventListener('click', (e) => { e.stopPropagation(); latest.current.get(key)?.onClick?.(); });
+        r = { m, html: s.html, drag: !!s.draggable };
+        reg.current.set(s.key, r);
+      } else {
+        if (!(r.m as unknown as { _isDragging?: boolean })._isDragging) r.m.setLngLat(toPos(s.at) as [number, number]);
+        if (r.html !== s.html) { r.m.getElement().innerHTML = s.html; r.html = s.html; }
+        if (r.drag !== !!s.draggable) { r.m.setDraggable(!!s.draggable); r.drag = !!s.draggable; }
+      }
+    }
+  });
+  useEffect(() => () => { for (const v of reg.current.values()) v.m.remove(); reg.current.clear(); }, [map]);
+}
+
+/* ---------------- componente ---------------- */
+
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+const PERSON_SVG = `<svg width="16" height="16" viewBox="0 0 24 24" fill="#0b1633"><circle cx="12" cy="6" r="4"/><path d="M4 22c0-5 3.6-8 8-8s8 3 8 8z"/></svg>`;
+
+export default function MapView({ project, floor, readOnly }: { project: Project; floor: Floor; readOnly: boolean }) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [map, setMap] = useState<MlMap | null>(null);
+  const tool = useStore((s) => s.tool);
+  const selection = useStore((s) => s.selection);
+  const layers = useStore((s) => s.layers);
+  const st = useStore.getState();
+  const [draft, setDraft] = useState<LatLng[]>([]);
+  const [calib, setCalib] = useState<{ overlayId: string; pts: LatLng[]; meters: string } | null>(null);
+  const [centerInfo, setCenterInfo] = useState<LatLng>({ lat: project.center?.lat ?? 40.4, lng: project.center?.lng ?? -3.7 });
+
+  // Estado vivo para los manejadores del mapa
+  const live = useRef({ tool, floor, selection, readOnly, project, draft, calib });
+  live.current = { tool, floor, selection, readOnly, project, draft, calib };
+
+  /* --- crear mapa --- */
+  useEffect(() => {
+    const c = project.center ?? { lat: 40.4168, lng: -3.7038, zoom: 17 };
+    const m = new maplibregl.Map({
+      container: containerRef.current!,
+      style: STYLE,
+      center: [c.lng, c.lat],
+      zoom: c.zoom,
+      maxZoom: 22,
+      preserveDrawingBuffer: true,
+      attributionControl: { compact: false },
+    } as maplibregl.MapOptions);
+    m.dragRotate.disable();
+    m.touchZoomRotate.disableRotation();
+    m.addControl(new maplibregl.NavigationControl({ showCompass: true, visualizePitch: false }), 'top-right');
+    m.addControl(new maplibregl.ScaleControl({ unit: 'metric', maxWidth: 140 }), 'bottom-right');
+    m.on('load', () => {
+      addVectorLayers(m);
+      setMap(m);
+    });
+    let t: ReturnType<typeof setTimeout>;
+    m.on('moveend', () => {
+      const ce = m.getCenter();
+      setCenterInfo({ lat: ce.lat, lng: ce.lng });
+      clearTimeout(t);
+      t = setTimeout(() => {
+        if (live.current.readOnly) return;
+        useStore.getState().updateProject(live.current.project.id, { center: { lat: ce.lat, lng: ce.lng, zoom: m.getZoom() } });
+      }, 800);
+    });
+    mapRef.current = m;
+    return () => {
+      mapRef.current = null;
+      m.remove();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project.id]);
+
+  /* --- capa base --- */
+  useEffect(() => {
+    if (!map) return;
+    const bl = project.baseLayer;
+    map.setLayoutProperty('osm', 'visibility', bl === 'mapa' ? 'visible' : 'none');
+    map.setLayoutProperty('esri', 'visibility', bl === 'satelite' ? 'visible' : 'none');
+    map.setPaintProperty('bg', 'background-color', bl === 'blanco' ? '#ffffff' : '#eef2f6');
+  }, [map, project.baseLayer]);
+
+  /* --- escena --- */
+  const selectedId = selection?.id ?? null;
+  const scene = useMemo(
+    () => buildScene(floor, { dori: layers.dori, ir: layers.ir, ciega: layers.ciega, sombras: layers.sombras, selectedId }),
+    [floor, layers, selectedId],
+  );
+  useEffect(() => {
+    if (!map) return;
+    const apply = () => {
+      for (const k of ['bands', 'blind', 'shadows', 'outlines', 'ir', 'walls', 'rulers', 'rulerEnds', 'targets'] as const) {
+        (map.getSource(k) as GeoJSONSource).setData(scene[k]);
+      }
+    };
+    apply();
+    mapRef.refresh = apply;
+  }, [map, scene]);
+
+  /* --- planos (capas de imagen) --- */
+  useEffect(() => {
+    if (!map) return;
+    const ids = new Set(floor.overlays.map((o) => `ov-${o.id}`));
+    for (const l of map.getStyle().layers) {
+      if (l.id.startsWith('ov-') && !ids.has(l.id)) { map.removeLayer(l.id); map.removeSource(l.id); }
+    }
+    for (const o of floor.overlays) {
+      const id = `ov-${o.id}`;
+      const coords = overlayCorners(o).map((p) => [p.lng, p.lat]) as [[number, number], [number, number], [number, number], [number, number]];
+      const src = map.getSource(id) as ImageSource | undefined;
+      if (!src) {
+        map.addSource(id, { type: 'image', url: o.imageUrl, coordinates: coords });
+        map.addLayer({ id, type: 'raster', source: id, paint: { 'raster-opacity': o.opacity, 'raster-fade-duration': 0 } }, 'bands');
+      } else {
+        src.setCoordinates(coords);
+        map.setPaintProperty(id, 'raster-opacity', o.opacity);
+      }
+    }
+  }, [map, floor.overlays]);
+
+  /* --- borrador de herramientas --- */
+  useEffect(() => {
+    if (!map) return;
+    if (draft.length === 0) (map.getSource('draft') as GeoJSONSource).setData(EMPTY);
+  }, [map, draft]);
+  useEffect(() => {
+    setDraft([]);
+    if (tool !== 'calibrar') setCalib(null);
+  }, [tool]);
+
+  /* --- eventos del mapa --- */
+  useEffect(() => {
+    if (!map) return;
+    const onMove = (e: maplibregl.MapMouseEvent) => {
+      const { draft: d, tool: t, calib: cal } = live.current;
+      const pts = t === 'calibrar' ? cal?.pts ?? [] : d;
+      if (pts.length === 1 && ['muro', 'regla', 'calibrar'].includes(t)) {
+        (map.getSource('draft') as GeoJSONSource).setData({
+          type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [toPos(pts[0]), [e.lngLat.lng, e.lngLat.lat]] },
+        });
+      }
+    };
+    const onClick = (e: maplibregl.MapMouseEvent) => {
+      const target = e.originalEvent.target as HTMLElement;
+      if (target.closest('.mk')) return;
+      const s = useStore.getState();
+      const { tool: t, floor: f, selection: sel, readOnly: ro } = live.current;
+      const p = { lat: e.lngLat.lat, lng: e.lngLat.lng };
+
+      if (t === 'select' || ro) {
+        const box: [[number, number], [number, number]] = [[e.point.x - 4, e.point.y - 4], [e.point.x + 4, e.point.y + 4]];
+        const w = map.queryRenderedFeatures(box, { layers: ['walls-hit'] })[0];
+        if (w) return s.select({ kind: 'wall', id: w.properties!.id as string });
+        const r = map.queryRenderedFeatures(box, { layers: ['rulers-hit'] })[0];
+        if (r) return s.select({ kind: 'markup', id: r.properties!.id as string });
+        const b = map.queryRenderedFeatures(e.point, { layers: ['bands', 'outlines'] })[0];
+        if (b) return s.select({ kind: 'camera', id: b.properties!.cam as string });
+        return s.select(null);
+      }
+      if (t === 'muro' || t === 'regla') {
+        const d = live.current.draft;
+        if (d.length === 0) return setDraft([p]);
+        if (distM(d[0], p) < 0.2) return;
+        if (t === 'muro') {
+          const id = s.addWall({ a: d[0], b: p, heightM: 3, kind: 'muro' });
+          s.select({ kind: 'wall', id });
+        } else {
+          const id = s.addMarkup({ kind: 'regla', points: [d[0], p] });
+          s.select({ kind: 'markup', id });
+        }
+        setDraft([]);
+        return;
+      }
+      if (t === 'texto') {
+        const text = prompt('Texto de la anotación');
+        if (text?.trim()) s.addMarkup({ kind: 'texto', points: [p], text: text.trim() });
+        s.setTool('select');
+        return;
+      }
+      if (t === 'muneco') {
+        const cam = sel?.kind === 'camera' ? f.devices.find((d) => d.id === sel.id) : undefined;
+        if (!cam) return s.showToast('Selecciona primero una cámara para colocar su muñeco');
+        s.updateCamera(cam.id, { targetDistanceM: distM(cam.position, p), targetBearingDeg: bearingDeg(cam.position, p) });
+        return;
+      }
+      if (t === 'calibrar') {
+        const cal = live.current.calib;
+        if (!cal) return;
+        if (cal.pts.length < 2) setCalib({ ...cal, pts: [...cal.pts, p] });
+      }
+    };
+    map.on('mousemove', onMove);
+    map.on('click', onClick);
+    return () => { map.off('mousemove', onMove); map.off('click', onClick); };
+  }, [map]);
+
+  /* --- cursor --- */
+  useEffect(() => {
+    if (map) map.getCanvas().style.cursor = tool === 'select' || readOnly ? '' : 'crosshair';
+  }, [map, tool, readOnly]);
+
+  /* --- iniciar calibración desde el panel --- */
+  useEffect(() => {
+    if (tool === 'calibrar' && selection?.kind === 'overlay') setCalib({ overlayId: selection.id, pts: [], meters: '' });
+  }, [tool, selection]);
+
+  /* --- teclado --- */
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement;
+      if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') return;
+      const s = useStore.getState();
+      if (e.key === 'Escape') { setDraft([]); setCalib(null); s.setTool('select'); }
+      if ((e.key === 'Delete' || e.key === 'Backspace') && s.selection && !live.current.readOnly) {
+        const { kind, id } = s.selection;
+        if (kind === 'camera') s.removeCamera(id);
+        if (kind === 'wall') s.removeWall(id);
+        if (kind === 'markup') s.removeMarkup(id);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  /* --- marcadores --- */
+  const specs: MarkerSpec[] = [];
+  const editable = !readOnly;
+  for (const cs of scene.states) specs.push(...cameraMarkers(cs, selectedId === cs.cam.id, editable, tool));
+  for (const m of floor.markups) {
+    if (m.kind === 'regla' && m.points.length === 2) {
+      const mid = { lat: (m.points[0].lat + m.points[1].lat) / 2, lng: (m.points[0].lng + m.points[1].lng) / 2 };
+      specs.push({ key: `rl:${m.id}`, at: mid, html: `<div class="map-tag light">${fmtM(rulerLength(m.points), 2)}</div>`, onClick: () => st.select({ kind: 'markup', id: m.id }) });
+      if (selectedId === m.id && editable) {
+        m.points.forEach((pt, i) =>
+          specs.push({
+            key: `rl:${m.id}:${i}`, at: pt, html: '<div class="handle square"></div>', draggable: true,
+            onDrag: (p) => st.updateFloor((f) => ({ markups: f.markups.map((x) => (x.id === m.id ? { ...x, points: x.points.map((q, j) => (j === i ? p : q)) } : x)) })),
+          }),
+        );
+      }
+    }
+    if (m.kind === 'texto') {
+      specs.push({
+        key: `tx:${m.id}`, at: m.points[0], html: `<div class="map-text">${esc(m.text ?? '')}</div>`, draggable: editable,
+        onClick: () => st.select({ kind: 'markup', id: m.id }),
+        onDragEnd: (p) => st.updateFloor((f) => ({ markups: f.markups.map((x) => (x.id === m.id ? { ...x, points: [p] } : x)) })),
+      });
+    }
+  }
+  if (selection?.kind === 'wall' && editable) {
+    const w = floor.walls.find((x) => x.id === selection.id);
+    if (w) {
+      specs.push({ key: `w:${w.id}:a`, at: w.a, html: '<div class="handle square"></div>', draggable: true, onDrag: (p) => st.updateWall(w.id, { a: p }) });
+      specs.push({ key: `w:${w.id}:b`, at: w.b, html: '<div class="handle square"></div>', draggable: true, onDrag: (p) => st.updateWall(w.id, { b: p }) });
+      const mid = { lat: (w.a.lat + w.b.lat) / 2, lng: (w.a.lng + w.b.lng) / 2 };
+      specs.push({ key: `w:${w.id}:tag`, at: mid, html: `<div class="map-tag">${w.kind === 'muro' ? 'Muro' : w.kind === 'valla' ? 'Valla' : 'Columna'} ${w.heightM} m</div>` });
+    }
+  }
+  if (selection?.kind === 'overlay' && editable) {
+    const o = floor.overlays.find((x) => x.id === selection.id);
+    if (o && !o.locked) {
+      const center = imagePxToLatLng(o, [o.imageW / 2, o.imageH / 2]);
+      specs.push({
+        key: `ov:${o.id}:move`, at: center, html: '<div class="map-tag">✥ Mover plano</div>', draggable: true,
+        onDrag: (p) => st.updateOverlay(o.id, { anchor: imagePxToLatLng({ ...o, anchor: p }, [-o.imageW / 2, -o.imageH / 2]) }),
+      });
+    }
+  }
+  if (calib) calib.pts.forEach((p, i) => specs.push({ key: `cal:${i}`, at: p, html: '<div class="handle"></div>' }));
+  if (draft.length) specs.push({ key: 'draft0', at: draft[0], html: '<div class="handle"></div>' });
+  useMarkers(map, specs);
+
+  /* --- arrastrar desde el catálogo --- */
+  const onDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    const productId = e.dataTransfer.getData('text/x-product');
+    if (!productId || !map || readOnly) return;
+    const rect = containerRef.current!.getBoundingClientRect();
+    const ll = map.unproject([e.clientX - rect.left, e.clientY - rect.top]);
+    const s = useStore.getState();
+    const cam = defaultCamera(productId, { lat: ll.lat, lng: ll.lng }, project, floor);
+    if (typeof cam === 'string') return s.showToast(cam);
+    const id = s.addCamera(cam);
+    s.select({ kind: 'camera', id });
+  };
+
+  const calOverlay = calib ? floor.overlays.find((o) => o.id === calib.overlayId) : undefined;
+
+  return (
+    <div className="relative h-full w-full" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
+      <div ref={containerRef} className="absolute inset-0" />
+      <AddressSearch project={project} readOnly={readOnly} />
+      <div className="pointer-events-none absolute right-14 top-3 z-10 rounded-full bg-white px-4 py-1.5 text-sm shadow">
+        <b>{floor.devices.length} cámaras</b> · {floor.walls.length} muros · Coordenadas {centerInfo.lat.toFixed(4)}, {centerInfo.lng.toFixed(4)}
+      </div>
+      {tool !== 'select' && tool !== 'calibrar' && (
+        <div className="absolute left-1/2 top-14 z-10 -translate-x-1/2 rounded-lg bg-navy px-3 py-1.5 text-xs text-white shadow">
+          {TOOL_HINT[tool]} · <kbd>Esc</kbd> para salir
+        </div>
+      )}
+      {calib && calOverlay && (
+        <CalibrationCard
+          pts={calib.pts}
+          meters={calib.meters}
+          setMeters={(m) => setCalib({ ...calib, meters: m })}
+          satelliteM={calib.pts.length === 2 && project.base === 'mapa' ? distM(calib.pts[0], calib.pts[1]) : null}
+          wasCalibrated={!!calOverlay.calibration}
+          onCancel={() => { setCalib(null); st.setTool('select'); }}
+          onConfirm={() => {
+            const real = parseFloat(calib.meters.replace(',', '.'));
+            if (!(real > 0) || calib.pts.length < 2) return;
+            const p1 = latLngToImagePx(calOverlay, calib.pts[0]);
+            const p2 = latLngToImagePx(calOverlay, calib.pts[1]);
+            const mpp = metersPerPixelFromCalibration(p1, p2, real);
+            // mantenemos P1 fijo en el mapa
+            const anchor = imagePxToLatLng({ anchor: calib.pts[0], rotationDeg: calOverlay.rotationDeg, metersPerPixel: mpp }, [-p1[0], -p1[1]]);
+            st.updateOverlay(calOverlay.id, { metersPerPixel: mpp, anchor, calibration: { p1, p2, realMeters: real } });
+            st.showToast(`Plano calibrado: ${(mpp * 1000).toFixed(1)} mm por píxel`);
+            setCalib(null);
+            st.setTool('select');
+          }}
+        />
+      )}
+      <Legend />
+    </div>
+  );
+}
+
+const TOOL_HINT: Record<Tool, string> = {
+  select: '',
+  muro: 'Muro: haz clic en el inicio y en el final',
+  regla: 'Regla: haz clic en dos puntos para medir',
+  muneco: 'Muñeco: haz clic donde quieras situar el objetivo de la cámara seleccionada',
+  texto: 'Texto: haz clic donde quieras la anotación',
+  calibrar: '',
+};
+
+/* --- marcadores de una cámara --- */
+function cameraMarkers(cs: CameraState, selected: boolean, editable: boolean, tool: Tool): MarkerSpec[] {
+  const st = useStore.getState();
+  const { cam, product, optics } = cs;
+  const n = cam.label.replace(/\D/g, '');
+  const canMove = editable && !cam.locked && tool === 'select';
+  const out: MarkerSpec[] = [
+    {
+      key: `cam:${cam.id}`,
+      at: cam.position,
+      draggable: canMove,
+      html: `<div class="cam-marker ${product.category} ${selected ? 'selected' : ''}">${n}</div><div class="cam-label">${esc(cam.label)} · ${esc(product.manufacturerRef ?? product.id)}</div>`,
+      onClick: () => st.select({ kind: 'camera', id: cam.id }),
+      onDrag: (p) => st.updateCamera(cam.id, { position: p }),
+    },
+  ];
+  if (!selected) return out;
+  const r = Math.max(optics.reachM * 0.6, 2);
+  if (canMove) {
+    out.push({
+      key: `rot:${cam.id}`,
+      at: dest(cam.position, r, cam.bearingDeg),
+      html: '<div class="handle" title="Girar"></div>',
+      draggable: true,
+      onDrag: (p) => st.updateCamera(cam.id, { bearingDeg: Math.round(bearingDeg(cam.position, p)), targetBearingDeg: undefined }),
+    });
+    const vari = product.lens.maxMm > product.lens.minMm;
+    if (vari) {
+      for (const side of [-1, 1]) {
+        out.push({
+          key: `ap:${cam.id}:${side}`,
+          at: dest(cam.position, optics.reachM, cam.bearingDeg + (side * optics.hfovDeg) / 2),
+          html: '<div class="handle square" title="Abrir / cerrar ángulo (focal)"></div>',
+          draggable: true,
+          onDrag: (p) => {
+            const half = Math.abs(angleDiff(cam.bearingDeg, bearingDeg(cam.position, p)));
+            const hMin = hfovAtFocal(product, product.lens.maxMm);
+            const hMax = hfovAtFocal(product, product.lens.minMm);
+            const hf = Math.min(hMax, Math.max(hMin, half * 2));
+            st.updateCamera(cam.id, { focalMm: Math.round(focalForHfov(product, hf) * 10) / 10 });
+          },
+        });
+      }
+    }
+  }
+  out.push({
+    key: `tg:${cam.id}`,
+    at: cs.targetPos,
+    draggable: editable,
+    html: `<div class="target-marker ${cs.obstructed ? 'obstructed' : ''}">${PERSON_SVG}</div><div class="map-tag" style="position:absolute;left:34px;top:5px">${fmtM(cs.targetDistM)}${cs.obstructed ? ' · Obstruido' : ''}</div>`,
+    onDrag: (p) => st.updateCamera(cam.id, { targetDistanceM: distM(cam.position, p), targetBearingDeg: bearingDeg(cam.position, p) }),
+  });
+  return out;
+}
+
+/* --- búsqueda de dirección (Nominatim) --- */
+function AddressSearch({ project, readOnly }: { project: Project; readOnly: boolean }) {
+  const [q, setQ] = useState(project.address ?? '');
+  const [results, setResults] = useState<{ display_name: string; lat: string; lon: string }[]>([]);
+  const [busy, setBusy] = useState(false);
+  const last = useRef(0);
+  if (project.base !== 'mapa') return null;
+
+  const go = (lat: number, lng: number, address?: string) => {
+    mapRef.current?.flyTo({ center: [lng, lat], zoom: 18 });
+    setResults([]);
+    if (address && !readOnly) useStore.getState().updateProject(project.id, { address });
+  };
+  const search = async () => {
+    const m = q.match(/^\s*(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)\s*$/);
+    if (m) return go(parseFloat(m[1]), parseFloat(m[2]));
+    if (!q.trim() || Date.now() - last.current < 1100) return; // Nominatim: máx. 1 petición/s
+    last.current = Date.now();
+    setBusy(true);
+    try {
+      const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=5&accept-language=es&q=${encodeURIComponent(q)}`);
+      const data = await r.json();
+      setResults(data);
+      if (!data.length) useStore.getState().showToast('Sin resultados para esa dirección');
+    } catch {
+      useStore.getState().showToast('No se pudo consultar Nominatim');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="absolute left-16 top-3 z-10 w-80">
+      <div className="flex rounded-lg bg-white shadow">
+        <input
+          className="flex-1 rounded-l-lg px-3 py-2 text-sm outline-none"
+          placeholder="Dirección o coordenadas (lat, lng)"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && search()}
+        />
+        <button className="rounded-r-lg px-3 text-sm font-semibold text-blue-700" onClick={search} disabled={busy}>
+          {busy ? '…' : 'Buscar'}
+        </button>
+      </div>
+      {results.length > 0 && (
+        <ul className="mt-1 max-h-64 overflow-auto rounded-lg bg-white text-sm shadow-lg">
+          {results.map((r, i) => (
+            <li key={i}>
+              <button className="w-full px-3 py-2 text-left hover:bg-slate-100" onClick={() => go(parseFloat(r.lat), parseFloat(r.lon), r.display_name)}>
+                {r.display_name}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function CalibrationCard(p: {
+  pts: LatLng[];
+  meters: string;
+  setMeters: (m: string) => void;
+  satelliteM: number | null;
+  wasCalibrated: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  const real = parseFloat(p.meters.replace(',', '.'));
+  const diff = p.satelliteM && real > 0 ? Math.abs(p.satelliteM - real) / real : null;
+  return (
+    <div className="absolute left-1/2 top-14 z-20 w-[420px] -translate-x-1/2 rounded-xl bg-white p-4 shadow-xl">
+      <div className="mb-2 flex items-center gap-2 text-sm">
+        <span className="rounded-full bg-blue-700 px-2 py-0.5 text-xs font-semibold text-white">Paso {p.pts.length < 2 ? 1 : 2} de 2</span>
+        <b>{p.pts.length < 2 ? `Marca ${p.pts.length === 0 ? 'el primer' : 'el segundo'} punto de una cota conocida del plano` : 'Escribe la medida real de esa cota'}</b>
+      </div>
+      {p.pts.length === 2 && (
+        <>
+          <div className="flex items-center gap-2">
+            <input autoFocus className="input" placeholder="60,00" value={p.meters} onChange={(e) => p.setMeters(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && p.onConfirm()} />
+            <span className="text-sm text-slate-500">metros</span>
+          </div>
+          {p.satelliteM != null && diff != null && (
+            <div className={`mt-2 rounded-lg p-2 text-xs ${!p.wasCalibrated ? 'bg-slate-50 text-slate-600' : diff <= 0.03 ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-800'}`}>
+              Sobre el satélite esos puntos miden {fmtM(p.satelliteM, 2)} ({(diff * 100).toFixed(1)} % de diferencia).
+              {p.wasCalibrated
+                ? diff <= 0.03 ? ' Coincide con el mapa.' : ' Atención: supera el 3 %, revisa la cota o la posición del plano.'
+                : ' Es la primera calibración: después sitúa y gira el plano sobre el satélite y vuelve a comprobar.'}
+            </div>
+          )}
+        </>
+      )}
+      <div className="mt-3 flex justify-end gap-2">
+        <button className="btn-ghost" onClick={p.onCancel}>Cancelar</button>
+        <button className="btn-primary" disabled={p.pts.length < 2 || !(real > 0)} onClick={p.onConfirm}>Confirmar escala</button>
+      </div>
+    </div>
+  );
+}
+
+function Legend() {
+  const items: [string, string, string?][] = [
+    ['Identificación', '#16a34a'], ['Reconocimiento', '#2563eb'], ['Observación', '#eab308'], ['Detección', '#f97316'],
+    ['IR', '#dc2626', 'dash'], ['Zona ciega', '#94a3b8'], ['Sombra', '#0f172a'],
+  ];
+  return (
+    <div className="pointer-events-none absolute bottom-3 left-3 z-10 flex gap-3 rounded-lg bg-white px-3 py-1.5 text-xs shadow">
+      {items.map(([l, c, k]) => (
+        <span key={l} className="flex items-center gap-1">
+          {k === 'dash' ? <span className="w-4 border-t-2 border-dashed" style={{ borderColor: c }} /> : <span className="h-2.5 w-2.5 rounded-sm" style={{ background: c }} />}
+          {l}
+        </span>
+      ))}
+    </div>
+  );
+}
+

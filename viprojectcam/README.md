@@ -1,0 +1,66 @@
+# Viprojectcam — boceto funcional (MVP de test)
+
+Herramienta web para que los comerciales de proyectos diseñen instalaciones de CCTV sobre un mapa real
+o un plano del cliente, vean qué cubre cada cámara (DORI, zona ciega, IR, sombras de muros) y saquen
+un informe PDF y un listado de material.
+
+- Brief completo: [`docs/BRIEF.md`](docs/BRIEF.md) · maquetas en [`docs/mockups/`](docs/mockups/)
+
+## Arrancar
+
+```bash
+cd viprojectcam
+npm install
+npm run dev      # http://localhost:5173
+npm test         # tests de las fórmulas (optics / geo)
+npm run build
+```
+
+Sin backend: los datos se guardan en IndexedDB del navegador. Se pueden exportar/importar proyectos en JSON.
+
+## Qué hay hecho
+
+| Brief | Estado |
+|---|---|
+| Lista de proyectos, crear (tipo + base), duplicar, borrar, export/import JSON | ✅ |
+| Mapa (OSM / Esri World Imagery), búsqueda Nominatim o coordenadas, escala | ✅ |
+| Catálogo con buscador, chips, árbol por marca, filtro por tipo de proyecto; arrastrar o "+" | ✅ |
+| Conos DORI (bandas), zona ciega rayada, arco IR, recorte por inclinación | ✅ |
+| Tiradores: mover, girar, abrir/cerrar ángulo (varifocales → focal) | ✅ |
+| Panel: ficha, Instalación (altura/inclinación + vista lateral), DORI con fuente, objetivo + simulación día/noche/matrícula | ✅ |
+| Muros con sombra 2D recortada al cono y objetivo "Obstruido" | ✅ |
+| Regla en metros, anotaciones de texto | ✅ |
+| Plano PNG/JPG/PDF (1.ª página) sobre mapa o suelto; mover, rotar, opacidad, bloquear; calibración por cota | ✅ |
+| Presupuesto agrupado sin precios, unidades editables → Excel | ✅ |
+| Informe PDF A4 apaisado: plano general + resumen + una página por cámara con su recorte | ✅ |
+| Usuarios simulados, roles, compartir con usuario/equipo (ver/editar), solo lectura | ✅ |
+| Asistentes perímetro/LPR, 3D, DWG/DXF, precios, multiplanta, cableado, grabación | Fase 2 |
+
+## Estructura
+
+```
+src/
+  types.ts                 modelo de datos (sección 5 del brief)
+  data/catalog.json        seed de productos · catalog.ts marcas y etiquetas · users.ts usuarios simulados
+  lib/optics.ts            DORI / px/m, regla de lentes, HFOV por focal, zona ciega, simulación  (+ tests)
+  lib/geo.ts               destino/distancia (Turf), conos, sombras, plano ↔ píxel, calibración (+ tests)
+  lib/scene.ts             GeoJSON de cada capa a partir de la planta
+  lib/sideView.ts          vista lateral (SVG, se usa en panel y PDF)
+  lib/budget.ts, excel.ts  listado de material
+  lib/report.ts            informe PDF (jsPDF + capturas del mapa)
+  lib/planUpload.ts        PNG/JPG/PDF → imagen (PDF.js)
+  store/store.ts           Zustand + persistencia IndexedDB, permisos
+  components/              pantallas (proyectos, editor, presupuesto, compartir)
+```
+
+## Decisiones y supuestos
+
+- **Prioridad del dato**: DORI de ficha si existe (focal mín./máx.); en focales intermedias se calcula y se marca *Calculado*.
+- **HFOV intermedio** en varifocales: se interpola la "anchura efectiva" de sensor `2·f·tan(HFOV/2)` entre focal mín. y máx. para respetar los dos valores de ficha; si solo hay uno, fórmula del sensor.
+- **Nivel DORI del objetivo** según las bandas (ficha o calculadas); los px/m mostrados y el desenfoque son siempre calculados.
+- **Tiradores de ángulo** solo en varifocales/motorizadas (en una lente fija el ángulo no cambia).
+- **Térmicas**: se dibujan con los alcances Johnson (persona) de ficha y aviso de "no prometer Johnson"; alcance con analítica en fase 2.
+- **Calibración**: el punto P1 queda fijo en el mapa al reescalar. La comparación con el satélite (aviso > 3 %) se muestra; en la primera calibración es orientativa porque el plano aún no está situado.
+- **Excel**: se usa `xlsx@0.18.5` de npm solo para escribir (el CDN oficial de SheetJS no era accesible). Cambiar a la versión del CDN o a ExcelJS antes de producción.
+- Las referencias de accesorios/NVR/switch son genéricas entre `[corchetes]` hasta conectar el catálogo real.
+- Marcas **Tertec** y **Sunell** marcadas con `*` (pendiente de confirmar nombre).

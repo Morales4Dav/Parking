@@ -1,0 +1,235 @@
+import type { CameraProduct, DORI, PlacedCamera, Source } from '../types';
+
+/** Umbrales EN 62676-4 en px/m. */
+export const DORI_PPM: DORI = { I: 250, R: 125, O: 62.5, D: 25 };
+export const DORI_LABEL: Record<keyof DORI, string> = {
+  I: 'Identificación',
+  R: 'Reconocimiento',
+  O: 'Observación',
+  D: 'Detección',
+};
+export const DORI_COLOR: Record<keyof DORI, string> = {
+  I: '#16a34a',
+  R: '#2563eb',
+  O: '#eab308',
+  D: '#f97316',
+};
+export const DORI_ORDER: (keyof DORI)[] = ['I', 'R', 'O', 'D'];
+
+export const PERSON_HEIGHT_M = 1.8;
+export const VEHICLE_HEIGHT_M = 1.5;
+export const PLATE_WIDTH_M = 0.52;
+
+const rad = (d: number) => (d * Math.PI) / 180;
+const deg = (r: number) => (r * 180) / Math.PI;
+const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
+
+/** Anchura de la escena a distancia d (m). */
+export const sceneWidth = (d: number, hfovDeg: number) => 2 * d * Math.tan(rad(hfovDeg) / 2);
+
+/** Densidad de píxeles a distancia d (px/m). */
+export const ppmAt = (d: number, pxH: number, hfovDeg: number) =>
+  d <= 0 ? Infinity : pxH / sceneWidth(d, hfovDeg);
+
+/** Distancia a la que se alcanza un umbral de px/m. */
+export const distanceForPpm = (pxH: number, hfovDeg: number, ppm: number) =>
+  pxH / (2 * Math.tan(rad(hfovDeg) / 2) * ppm);
+
+export const computeDori = (pxH: number, hfovDeg: number): DORI => ({
+  I: distanceForPpm(pxH, hfovDeg, DORI_PPM.I),
+  R: distanceForPpm(pxH, hfovDeg, DORI_PPM.R),
+  O: distanceForPpm(pxH, hfovDeg, DORI_PPM.O),
+  D: distanceForPpm(pxH, hfovDeg, DORI_PPM.D),
+});
+
+/** Anchura aproximada de sensor (mm) por formato. */
+export const SENSOR_WIDTH_MM: Record<string, number> = {
+  '1/4"': 3.6,
+  '1/3"': 4.8,
+  '1/2.9"': 4.96,
+  '1/2.8"': 5.1,
+  '1/2.7"': 5.3,
+  '1/2.5"': 5.76,
+  '1/2"': 6.4,
+  '1/1.8"': 7.2,
+  '2/3"': 8.8,
+};
+
+export const hfovFromSensor = (sensorWidthMm: number, focalMm: number) =>
+  deg(2 * Math.atan(sensorWidthMm / (2 * focalMm)));
+
+/**
+ * HFOV a una focal dada. Si la ficha trae HFOV en focal mín. y máx., se interpola la
+ * "anchura efectiva" del sensor (w = 2·f·tan(HFOV/2)) para respetar ambos extremos
+ * (incluye la distorsión de la gran angular). Si no, fórmula del sensor.
+ */
+export function hfovAtFocal(p: CameraProduct, focalMm: number): number {
+  const { minMm, maxMm } = p.lens;
+  if (maxMm <= minMm || Math.abs(focalMm - minMm) < 1e-6) return p.hfovDeg.atMin;
+  if (p.hfovDeg.atMax != null) {
+    if (Math.abs(focalMm - maxMm) < 1e-6) return p.hfovDeg.atMax;
+    const wMin = 2 * minMm * Math.tan(rad(p.hfovDeg.atMin) / 2);
+    const wMax = 2 * maxMm * Math.tan(rad(p.hfovDeg.atMax) / 2);
+    const t = (focalMm - minMm) / (maxMm - minMm);
+    const w = wMin + (wMax - wMin) * t;
+    return hfovFromSensor(w, focalMm);
+  }
+  const sw = SENSOR_WIDTH_MM[p.sensor] ?? 4.8;
+  return hfovFromSensor(sw, focalMm);
+}
+
+/** Focal que da un HFOV (inversa de hfovAtFocal), dentro del rango de la lente. */
+export function focalForHfov(p: CameraProduct, hfovDeg: number): number {
+  const { minMm, maxMm } = p.lens;
+  if (maxMm <= minMm) return minMm;
+  let lo = minMm;
+  let hi = maxMm;
+  for (let i = 0; i < 50; i++) {
+    const mid = (lo + hi) / 2;
+    if (hfovAtFocal(p, mid) > hfovDeg) lo = mid;
+    else hi = mid;
+  }
+  return clamp((lo + hi) / 2, minMm, maxMm);
+}
+
+/**
+ * Regla de lentes Visiotech cuando la ficha no da la focal:
+ * fija → 2,8 mm; varifocal → 2,8–12 mm; TVT/Safire serie 386 → 3,6 mm;
+ * cualquier otra focal viene escrita en la referencia, p. ej. "(4MM)" o "(8-32MM)".
+ */
+export function lensFromReference(
+  ref: string,
+  opts: { brand?: string; manufacturerRef?: string; varifocal?: boolean } = {},
+): { type: 'fija' | 'varifocal'; minMm: number; maxMm: number; source: Source } {
+  const m = ref.toUpperCase().match(/\((\d+(?:[.,]\d+)?)(?:\s*-\s*(\d+(?:[.,]\d+)?))?\s*MM\)/);
+  if (m) {
+    const a = parseFloat(m[1].replace(',', '.'));
+    const b = m[2] ? parseFloat(m[2].replace(',', '.')) : a;
+    return { type: b > a ? 'varifocal' : 'fija', minMm: a, maxMm: b, source: 'ficha' };
+  }
+  const isTvt = /safire|tvt/i.test(opts.brand ?? '');
+  const refs = `${ref} ${opts.manufacturerRef ?? ''}`;
+  if (isTvt && /(^|[^\d])386/.test(refs)) return { type: 'fija', minMm: 3.6, maxMm: 3.6, source: 'regla' };
+  const vari = opts.varifocal ?? /-(I?Z|IZS|IZHS\w*|VF)\b|VARIFOCAL/i.test(ref);
+  if (vari) return { type: 'varifocal', minMm: 2.8, maxMm: 12, source: 'regla' };
+  return { type: 'fija', minMm: 2.8, maxMm: 2.8, source: 'regla' };
+}
+
+/** VFOV: de ficha si existe; si no, aproximación HFOV · pxV/pxH (sección 6.3). */
+export function vfovFor(p: CameraProduct, hfovDeg: number): { deg: number; source: Source } {
+  if (p.vfovDeg?.atMin != null && p.lens.maxMm <= p.lens.minMm) return { deg: p.vfovDeg.atMin, source: 'ficha' };
+  const { w, h } = p.thermal && p.category === 'termica' ? p.thermal : p.resolution;
+  return { deg: hfovDeg * (h / w), source: 'calculado' };
+}
+
+/**
+ * Zona ciega y alcance máximo por inclinación (vista lateral).
+ * α = inclinación bajo la horizontal, β = VFOV, h = altura.
+ */
+export function blindZone(heightM: number, tiltDeg: number, vfovDeg: number) {
+  const lower = tiltDeg + vfovDeg / 2;
+  const upper = tiltDeg - vfovDeg / 2;
+  const blindM = lower >= 90 ? 0 : heightM / Math.tan(rad(lower));
+  const farM = upper <= 0 ? Infinity : heightM / Math.tan(rad(upper));
+  return { blindM: Math.max(0, blindM), farM, lowerRayDeg: lower, upperRayDeg: upper };
+}
+
+export interface CameraOptics {
+  focalMm: number;
+  hfovDeg: number;
+  hfovSource: Source;
+  vfovDeg: number;
+  pxH: number;
+  /** Bandas DORI en metros (para térmicas: Johnson persona, D=det, R=rec, I=ide). */
+  dori: DORI;
+  doriSource: Source;
+  irM?: number;
+  blindM: number;
+  /** Alcance máximo en el suelo limitado por la inclinación (Infinity si llega al horizonte). */
+  farM: number;
+  /** Radio a dibujar = min(D, farM). */
+  reachM: number;
+  usesTilt: boolean;
+  isThermal: boolean;
+  lensSource: Source;
+}
+
+export function cameraOptics(p: CameraProduct, cam: PlacedCamera): CameraOptics {
+  const { minMm, maxMm } = p.lens;
+  const focal = clamp(cam.focalMm ?? minMm, minMm, maxMm);
+  const atMin = Math.abs(focal - minMm) < 1e-6;
+  const atMax = maxMm > minMm && Math.abs(focal - maxMm) < 1e-6;
+  const isThermal = p.category === 'termica' && !!p.thermal;
+  const usesTilt = p.category !== 'ptz';
+
+  let hfov = cam.hfovOverrideDeg ?? hfovAtFocal(p, focal);
+  let hfovSource: Source = cam.hfovOverrideDeg != null ? 'calculado' : p.sources.hfov ?? 'ficha';
+  if (!atMin && !atMax && cam.hfovOverrideDeg == null) hfovSource = 'calculado';
+
+  const pxH = isThermal ? p.thermal!.w : p.resolution.w;
+
+  let dori: DORI;
+  let doriSource: Source;
+  if (isThermal) {
+    const j = p.thermal!.johnson;
+    dori = { D: j.det[0], O: j.det[0], R: j.rec[0], I: j.ide[0] };
+    doriSource = 'ficha';
+  } else if (p.dori && atMin && cam.hfovOverrideDeg == null) {
+    dori = p.dori.atMin;
+    doriSource = p.sources.dori ?? 'ficha';
+  } else if (p.dori?.atMax && atMax && cam.hfovOverrideDeg == null) {
+    dori = p.dori.atMax;
+    doriSource = p.sources.dori ?? 'ficha';
+  } else {
+    dori = computeDori(pxH, hfov);
+    doriSource = 'calculado';
+  }
+
+  const vf = vfovFor(p, hfov);
+  let blindM = 0;
+  let farM = Infinity;
+  if (usesTilt) {
+    const bz = blindZone(cam.heightM, cam.tiltDeg ?? 0, vf.deg);
+    blindM = bz.blindM;
+    farM = bz.farM;
+  }
+  return {
+    focalMm: focal,
+    hfovDeg: hfov,
+    hfovSource,
+    vfovDeg: vf.deg,
+    pxH,
+    dori,
+    doriSource,
+    irM: p.irM,
+    blindM,
+    farM,
+    reachM: Math.min(dori.D, farM),
+    usesTilt,
+    isThermal,
+    lensSource: p.sources.lens ?? 'ficha',
+  };
+}
+
+/** Nivel DORI alcanzado a una distancia, según las bandas (de ficha o calculadas). */
+export function doriLevelAt(d: number, dori: DORI): keyof DORI | null {
+  for (const k of DORI_ORDER) if (d <= dori[k]) return k;
+  return null;
+}
+
+/** Desenfoque de la simulación (sección 6.6). */
+export const blurFace = (ppm: number) => clamp((250 / ppm - 1) * 2, 0, 12);
+export const blurPlate = (ppm: number) => clamp((180 / ppm - 1) * 1.6, 0, 8);
+
+/** Píxeles sobre una matrícula europea (0,52 m). */
+export const platePixels = (ppm: number) => ppm * PLATE_WIDTH_M;
+
+const CARDINALS = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
+export const normalizeBearing = (b: number) => ((b % 360) + 360) % 360;
+export const cardinal = (bearing: number) => CARDINALS[Math.round(normalizeBearing(bearing) / 45) % 8];
+
+export const SOURCE_LABEL: Record<Source, string> = {
+  ficha: 'Ficha fabricante',
+  regla: 'Regla Visiotech',
+  calculado: 'Calculado',
+};

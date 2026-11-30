@@ -1,0 +1,250 @@
+import { create } from 'zustand';
+import { persist, type PersistStorage, type StorageValue } from 'zustand/middleware';
+import { del, get, set } from 'idb-keyval';
+import type { BaseKind, Floor, Markup, PlacedCamera, PlanOverlay, Project, ProjectType, User, Wall } from '../types';
+import { USERS } from '../data/users';
+
+/**
+ * Persistencia en IndexedDB con escritura diferida: arrastrar una cámara genera muchos
+ * cambios por segundo y los planos pueden pesar varios MB.
+ */
+let pending: { name: string; value: StorageValue<unknown> } | null = null;
+let timer: ReturnType<typeof setTimeout> | null = null;
+const flush = () => {
+  if (!pending) return;
+  const { name, value } = pending;
+  pending = null;
+  void set(name, JSON.stringify(value));
+};
+if (typeof window !== 'undefined') window.addEventListener('beforeunload', flush);
+const idbStorage: PersistStorage<unknown> = {
+  getItem: async (k) => {
+    const raw = await get<string>(k);
+    return raw ? (JSON.parse(raw) as StorageValue<unknown>) : null;
+  },
+  setItem: (name, value) => {
+    pending = { name, value };
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(flush, 400);
+  },
+  removeItem: (k) => del(k),
+};
+
+export const uid = (p = 'id') => `${p}-${Math.random().toString(36).slice(2, 9)}${Date.now().toString(36).slice(-3)}`;
+
+export type Tool = 'select' | 'muro' | 'regla' | 'muneco' | 'texto' | 'calibrar';
+export type Selection = { kind: 'camera' | 'wall' | 'overlay' | 'markup'; id: string } | null;
+export type View = 'proyectos' | 'editor' | 'presupuesto';
+
+export interface Layers {
+  dori: boolean;
+  ir: boolean;
+  ciega: boolean;
+  sombras: boolean;
+  analitica: boolean;
+  cableado: boolean;
+  etiquetas: boolean;
+}
+
+interface State {
+  currentUserId: string | null;
+  projects: Project[];
+  openProjectId: string | null;
+  view: View;
+  selection: Selection;
+  tool: Tool;
+  layers: Layers;
+  toast: string | null;
+
+  login(userId: string | null): void;
+  setView(v: View): void;
+  openProject(id: string | null): void;
+  createProject(input: { name: string; client?: string; type: ProjectType; base: BaseKind }): string;
+  updateProject(id: string, patch: Partial<Project> | ((p: Project) => Partial<Project>)): void;
+  deleteProject(id: string): void;
+  importProject(p: Project): void;
+  duplicateProject(id: string): void;
+
+  updateFloor(fn: (f: Floor) => Partial<Floor>): void;
+  addCamera(c: Omit<PlacedCamera, 'id' | 'label'>): string;
+  updateCamera(id: string, patch: Partial<PlacedCamera>): void;
+  removeCamera(id: string): void;
+  addWall(w: Omit<Wall, 'id'>): string;
+  updateWall(id: string, patch: Partial<Wall>): void;
+  removeWall(id: string): void;
+  addMarkup(m: Omit<Markup, 'id'>): string;
+  removeMarkup(id: string): void;
+  addOverlay(o: Omit<PlanOverlay, 'id'>): string;
+  updateOverlay(id: string, patch: Partial<PlanOverlay>): void;
+  removeOverlay(id: string): void;
+
+  select(s: Selection): void;
+  setTool(t: Tool): void;
+  toggleLayer(k: keyof Layers): void;
+  showToast(msg: string | null): void;
+}
+
+const now = () => new Date().toISOString();
+
+const newFloor = (name: string): Floor => ({ id: uid('fl'), name, overlays: [], walls: [], devices: [], markups: [] });
+
+export const useStore = create<State>()(
+  persist(
+    (setS, getS) => {
+      const patchOpen = (fn: (p: Project) => Partial<Project>) => {
+        const id = getS().openProjectId;
+        if (!id) return;
+        setS((s) => ({
+          projects: s.projects.map((p) => (p.id === id ? { ...p, ...fn(p), updatedAt: now() } : p)),
+        }));
+      };
+      const floorPatch = (fn: (f: Floor) => Partial<Floor>) =>
+        patchOpen((p) => ({ floors: p.floors.map((f, i) => (i === 0 ? { ...f, ...fn(f) } : f)) }));
+
+      return {
+        currentUserId: null,
+        projects: [],
+        openProjectId: null,
+        view: 'proyectos',
+        selection: null,
+        tool: 'select',
+        layers: { dori: true, ir: true, ciega: true, sombras: true, analitica: true, cableado: false, etiquetas: true },
+        toast: null,
+
+        login: (userId) => setS({ currentUserId: userId, view: 'proyectos', openProjectId: null }),
+        setView: (view) => setS({ view }),
+        openProject: (id) => setS({ openProjectId: id, view: id ? 'editor' : 'proyectos', selection: null, tool: 'select' }),
+
+        createProject: ({ name, client, type, base }) => {
+          const id = uid('pr');
+          const p: Project = {
+            id,
+            name: name.trim() || 'Proyecto sin nombre',
+            client: client?.trim() || undefined,
+            type,
+            base,
+            baseLayer: base === 'mapa' ? 'satelite' : 'blanco',
+            ownerId: getS().currentUserId ?? 'u-admin',
+            shares: [],
+            center: { lat: 40.4168, lng: -3.7038, zoom: base === 'mapa' ? 17 : 18 },
+            floors: [newFloor(base === 'mapa' ? 'Exterior' : 'Planta baja')],
+            createdAt: now(),
+            updatedAt: now(),
+          };
+          setS((s) => ({ projects: [p, ...s.projects] }));
+          return id;
+        },
+        updateProject: (id, patch) =>
+          setS((s) => ({
+            projects: s.projects.map((p) =>
+              p.id === id ? { ...p, ...(typeof patch === 'function' ? patch(p) : patch), updatedAt: now() } : p,
+            ),
+          })),
+        deleteProject: (id) => setS((s) => ({ projects: s.projects.filter((p) => p.id !== id) })),
+        importProject: (p) =>
+          setS((s) => ({
+            projects: [
+              { ...p, id: uid('pr'), ownerId: s.currentUserId ?? p.ownerId, shares: [], updatedAt: now() },
+              ...s.projects,
+            ],
+          })),
+        duplicateProject: (id) => {
+          const src = getS().projects.find((p) => p.id === id);
+          if (!src) return;
+          const copy: Project = JSON.parse(JSON.stringify(src));
+          copy.id = uid('pr');
+          copy.name = `${src.name} (copia)`;
+          copy.ownerId = getS().currentUserId ?? src.ownerId;
+          copy.shares = [];
+          copy.createdAt = copy.updatedAt = now();
+          setS((s) => ({ projects: [copy, ...s.projects] }));
+        },
+
+        updateFloor: floorPatch,
+        addCamera: (c) => {
+          const id = uid('cam');
+          floorPatch((f) => {
+            const nums = f.devices.map((d) => parseInt(d.label.replace(/\D/g, ''), 10) || 0);
+            const label = `C${Math.max(0, ...nums) + 1}`;
+            return { devices: [...f.devices, { ...c, id, label }] };
+          });
+          return id;
+        },
+        updateCamera: (id, patch) =>
+          floorPatch((f) => ({ devices: f.devices.map((d) => (d.id === id ? { ...d, ...patch } : d)) })),
+        removeCamera: (id) => {
+          floorPatch((f) => ({ devices: f.devices.filter((d) => d.id !== id) }));
+          setS({ selection: null });
+        },
+        addWall: (w) => {
+          const id = uid('w');
+          floorPatch((f) => ({ walls: [...f.walls, { ...w, id }] }));
+          return id;
+        },
+        updateWall: (id, patch) =>
+          floorPatch((f) => ({ walls: f.walls.map((w) => (w.id === id ? { ...w, ...patch } : w)) })),
+        removeWall: (id) => {
+          floorPatch((f) => ({ walls: f.walls.filter((w) => w.id !== id) }));
+          setS({ selection: null });
+        },
+        addMarkup: (m) => {
+          const id = uid('mk');
+          floorPatch((f) => ({ markups: [...f.markups, { ...m, id }] }));
+          return id;
+        },
+        removeMarkup: (id) => {
+          floorPatch((f) => ({ markups: f.markups.filter((m) => m.id !== id) }));
+          setS({ selection: null });
+        },
+        addOverlay: (o) => {
+          const id = uid('ov');
+          floorPatch((f) => ({ overlays: [...f.overlays, { ...o, id }] }));
+          return id;
+        },
+        updateOverlay: (id, patch) =>
+          floorPatch((f) => ({ overlays: f.overlays.map((o) => (o.id === id ? { ...o, ...patch } : o)) })),
+        removeOverlay: (id) => {
+          floorPatch((f) => ({ overlays: f.overlays.filter((o) => o.id !== id) }));
+          setS({ selection: null });
+        },
+
+        select: (selection) => setS({ selection }),
+        setTool: (tool) => setS({ tool }),
+        toggleLayer: (k) => setS((s) => ({ layers: { ...s.layers, [k]: !s.layers[k] } })),
+        showToast: (toast) => setS({ toast }),
+      };
+    },
+    {
+      name: 'viprojectcam',
+      storage: idbStorage as PersistStorage<Partial<State>>,
+      partialize: (s) => ({ currentUserId: s.currentUserId, projects: s.projects, layers: s.layers }),
+    },
+  ),
+);
+
+/* ---------- selectores y permisos ---------- */
+
+export const useCurrentUser = (): User | undefined => {
+  const id = useStore((s) => s.currentUserId);
+  return USERS.find((u) => u.id === id);
+};
+
+export const useOpenProject = () => {
+  const id = useStore((s) => s.openProjectId);
+  return useStore((s) => s.projects.find((p) => p.id === id));
+};
+
+export function permissionFor(p: Project, u: User | undefined): 'propietario' | 'editar' | 'ver' | null {
+  if (!u) return null;
+  if (p.ownerId === u.id) return 'propietario';
+  if (u.role === 'admin') return 'editar';
+  const shares = p.shares.filter((s) => s.userId === u.id || (s.teamId && s.teamId === u.teamId));
+  if (shares.some((s) => s.permission === 'editar')) return 'editar';
+  if (shares.length) return 'ver';
+  return null;
+}
+
+export const canEdit = (p: Project, u: User | undefined) => {
+  const perm = permissionFor(p, u);
+  return perm === 'propietario' || perm === 'editar';
+};
