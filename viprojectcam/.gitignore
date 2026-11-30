@@ -6,3 +6,4 @@ dist
 *.local.json
 *.local.md
 CATALOG*.xlsx
+__pycache__/
