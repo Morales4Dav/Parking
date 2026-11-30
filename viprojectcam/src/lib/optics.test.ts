@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { CATALOG } from '../data/catalog';
+import seed from '../data/specs-verified.json';
+import type { CameraProduct } from '../types';
+const CATALOG = seed as unknown as CameraProduct[];
 import type { PlacedCamera } from '../types';
 import {
   blindZone, blurFace, blurPlate, cameraOptics, cardinal, computeDori, distanceForPpm,

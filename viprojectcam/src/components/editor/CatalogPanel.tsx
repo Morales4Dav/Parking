@@ -26,7 +26,9 @@ export default function CatalogPanel({ project, readOnly }: { project: Project; 
   const [q, setQ] = useState('');
   const [cats, setCats] = useState<Category[]>([]);
   const [lensF, setLensF] = useState<'all' | 'fija' | 'vari'>('all');
-  const [open, setOpen] = useState<Record<string, boolean>>({ Hikvision: true });
+  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const [limit, setLimit] = useState<Record<string, number>>({});
+  const PAGE = 40;
   const floor = project.floors[0];
   const onMap = new Set(floor.devices.map((d) => d.productId));
 
@@ -35,7 +37,7 @@ export default function CatalogPanel({ project, readOnly }: { project: Project; 
     return CATALOG.filter((p) => allowed.includes(p.category))
       .filter((p) => !cats.length || cats.includes(p.category))
       .filter((p) => lensF === 'all' || (lensF === 'fija' ? p.lens.maxMm === p.lens.minMm : p.lens.maxMm > p.lens.minMm))
-      .filter((p) => !qq || `${p.id} ${p.manufacturerRef ?? ''} ${p.brand} ${p.family ?? ''}`.toLowerCase().includes(qq));
+      .filter((p) => !qq || `${p.id} ${p.manufacturerRef ?? ''} ${p.brand} ${p.family ?? ''} ${p.description ?? ''}`.toLowerCase().includes(qq));
   }, [q, cats, lensF, allowed]);
 
   const place = (p: CameraProduct) => {
@@ -79,7 +81,8 @@ export default function CatalogPanel({ project, readOnly }: { project: Project; 
         <div className="section-title mb-2 px-1">Marcas</div>
         {BRANDS.map((b) => {
           const items = filtered.filter((p) => brandOf(p) === b.name);
-          const isOpen = open[b.name] ?? false;
+          const isOpen = open[b.name] ?? (q.trim().length > 1 && items.length > 0);
+          const shown = items.slice(0, limit[b.name] ?? PAGE);
           return (
             <div key={b.name} className="mb-1">
               <button
@@ -87,12 +90,12 @@ export default function CatalogPanel({ project, readOnly }: { project: Project; 
                 className={`flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left text-sm ${isOpen ? 'bg-blue-50 font-semibold text-blue-800' : 'hover:bg-slate-50'}`}
               >
                 <span>{isOpen ? '▾' : '▸'} {b.name}{b.pending && <span title="Nombre pendiente de confirmar" className="ml-1 text-amber-600">*</span>}</span>
-                <span className="text-[11px] font-normal text-slate-500">{b.note ?? `${items.length}`}</span>
+                <span className="text-[11px] font-normal text-slate-500">{b.note ? `${b.note} · ` : ''}{items.length}</span>
               </button>
               {isOpen && (
                 <div className="mt-1 space-y-1.5 pl-1">
                   {items.length === 0 && <div className="px-2 py-1 text-xs text-slate-400">Sin productos en el catálogo de prueba</div>}
-                  {items.map((p) => (
+                  {shown.map((p) => (
                     <div
                       key={p.id}
                       draggable={!readOnly}
@@ -103,7 +106,9 @@ export default function CatalogPanel({ project, readOnly }: { project: Project; 
                         <div className="truncate text-sm font-semibold" title={p.id}>{p.id}</div>
                         <div className="truncate text-[11px] font-medium text-slate-600">{p.brand}</div>
                         <div className="truncate text-xs text-slate-500">{CATEGORY_LABEL[p.category]} · {productSummary(p)}</div>
+                        {p.description && <div className="truncate text-[10px] text-slate-400" title={p.description}>{p.description}</div>}
                         {!p.active && <span className="text-[10px] font-semibold text-amber-700">No activo en web</span>}
+                        {!!p.specsPending?.length && <span className="text-[10px] font-semibold text-amber-600" title={`Pendiente: ${p.specsPending.join(', ')}`}>Datos estimados</span>}
                       </div>
                       {onMap.has(p.id) && <span className="rounded bg-blue-100 px-1.5 text-[10px] font-semibold text-blue-800">En mapa</span>}
                       {!readOnly && (
@@ -111,6 +116,11 @@ export default function CatalogPanel({ project, readOnly }: { project: Project; 
                       )}
                     </div>
                   ))}
+                  {items.length > shown.length && (
+                    <button className="w-full rounded-lg py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-50" onClick={() => setLimit({ ...limit, [b.name]: shown.length + PAGE })}>
+                      Mostrar más ({items.length - shown.length})
+                    </button>
+                  )}
                 </div>
               )}
             </div>

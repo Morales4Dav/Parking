@@ -38,6 +38,12 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
         </div>
       </div>
 
+      {!!p.specsPending?.length && (
+        <div className="mx-5 mt-4 rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-xs text-amber-900">
+          <b>Datos técnicos estimados</b> a partir de la descripción del catálogo. Pendiente de ficha: {p.specsPending.join(', ')}.
+          {p.description && <div className="mt-1 text-amber-800">«{p.description}»</div>}
+        </div>
+      )}
       {/* Datos */}
       <div className="grid grid-cols-2 gap-2 border-b px-5 py-4">
         <Kpi label="Resolución" value={`${p.resolution.mp} MP · ${p.resolution.w}×${p.resolution.h}`} />

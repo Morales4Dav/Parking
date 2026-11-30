@@ -18,6 +18,23 @@ npm run build
 
 Sin backend: los datos se guardan en IndexedDB del navegador. Se pueden exportar/importar proyectos en JSON.
 
+### Catálogo real (local, fuera de git)
+
+El repositorio es público, así que el catálogo de Visiotech **no se sube**. Para cargarlo:
+
+```bash
+pip install pandas openpyxl
+python3 scripts/import_catalog.py /ruta/CATALOG.xlsx
+```
+
+Genera `src/data/catalog.local.json` y `docs/catalog-import-report.local.md` (ignorados por git). Solo lee
+referencia, ref. fabricante, descripción, proveedor, estado y WEB; nunca costes, márgenes ni precios.
+Sin ese fichero la app usa el catálogo de prueba (`src/data/specs-verified.json`).
+
+Lo que no viene en el CATALOG (sensor, ángulo, DORI…) se estima y el producto muestra «Datos estimados»
+hasta completarlo con Atlas o la ficha del fabricante (buscando por la ref. del fabricante, que no se muestra en la app).
+Las fichas verificadas de `specs-verified.json` siempre mandan.
+
 ## Qué hay hecho
 
 | Brief | Estado |

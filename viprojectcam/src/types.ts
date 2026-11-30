@@ -134,4 +134,12 @@ export interface CameraProduct {
   imageUrl?: string;
   webUrl?: string;
   active: boolean;
+  /** Descripción corta del maestro de Visiotech (columna Category del CATALOG). */
+  description?: string;
+  /** Estado en Odoo (Normal, Bajo pedido, En desarrollo…). */
+  status?: string;
+  /** Datos técnicos estimados que faltan por completar con Atlas o la ficha del fabricante. */
+  specsPending?: string[];
+  /** Ficha verificada que ya no está en el catálogo vivo. */
+  notInCatalog?: boolean;
 }

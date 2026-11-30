@@ -1,7 +1,14 @@
 import type { CameraProduct } from '../types';
-import raw from './catalog.json';
+import seed from './specs-verified.json';
 
-export const CATALOG: CameraProduct[] = raw as CameraProduct[];
+/**
+ * Catálogo real generado con scripts/import_catalog.py (src/data/catalog.local.json, fuera de git).
+ * Si no existe, se usa el catálogo de prueba con fichas verificadas.
+ */
+const local = import.meta.glob<{ default: unknown[] }>('./catalog.local.json', { eager: true });
+const imported = Object.values(local)[0]?.default;
+export const CATALOG: CameraProduct[] = (imported ?? seed) as unknown as CameraProduct[];
+export const CATALOG_IS_LOCAL = !!imported;
 
 /** Marcas CCTV en el orden del árbol. Hikvision unifica Value, Pro y Solutions. */
 export const BRANDS: { name: string; note?: string; pending?: boolean }[] = [
@@ -24,6 +31,7 @@ const BRAND_ALIASES: Record<string, string> = {
   'Hikvision Value': 'Hikvision',
   'Hikvision Pro': 'Hikvision',
   'Hikvision Solutions': 'Hikvision',
+  AJAX: 'AJAX (CCTV)',
 };
 export const brandOf = (p: CameraProduct) => BRAND_ALIASES[p.brand] ?? p.brand;
 
