@@ -4,7 +4,7 @@ import type { CameraProduct } from '../types';
 const CATALOG = seed as unknown as CameraProduct[];
 import type { PlacedCamera } from '../types';
 import {
-  blindZone, blurFace, blurPlate, cameraOptics, cardinal, computeDori, distanceForPpm,
+  blindZone, blurFace, fractionAbove, blurPlate, cameraOptics, cardinal, computeDori, distanceForPpm,
   doriFromSensor, doriLevelAt, focalForHfov, hfovFromSensor, hfovAtFocal, lensFromReference, ppmAt, sceneWidth,
 } from './optics';
 
@@ -94,6 +94,20 @@ describe('zona ciega', () => {
   });
   it('subir la cámara aumenta la zona ciega', () => {
     expect(blindZone(6, 25, 58).blindM).toBeGreaterThan(blindZone(3, 25, 58).blindM);
+  });
+});
+
+describe('cielo en la imagen', () => {
+  it('cámara horizontal: mitad cielo', () => expect(fractionAbove(0, 58)).toBeCloseTo(0.5, 6));
+  it('inclinación ≥ VFOV/2: sin cielo', () => expect(fractionAbove(29, 58)).toBe(0));
+  it('3,5 m · 25° · VFOV 58°: unos 5 % de cielo', () => {
+    const f = fractionAbove(25, 58);
+    expect(f).toBeCloseTo((1 - Math.tan((25 * Math.PI) / 180) / Math.tan((29 * Math.PI) / 180)) / 2, 6);
+    expect(f * 100).toBeGreaterThan(3);
+    expect(f * 100).toBeLessThan(8);
+  });
+  it('un obstáculo que se eleva sobre el horizonte reduce el cielo', () => {
+    expect(fractionAbove(10, 58, 5)).toBeLessThan(fractionAbove(10, 58, 0));
   });
 });
 

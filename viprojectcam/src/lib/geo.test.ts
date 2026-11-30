@@ -22,6 +22,21 @@ describe('destino y distancia en metros reales', () => {
   });
 });
 
+describe('precisión frente a la geodésica WGS84 exacta (GeographicLib)', () => {
+  // Puntos a 67 m de (40.4, -3.7) calculados con GeographicLib (Karney) sobre el elipsoide WGS84
+  const REF = [
+    { az: 0, lat: 40.4006033735, lng: -3.7000000000 },
+    { az: 90, lat: 40.3999999973, lng: -3.6992107759 },
+    { az: 45, lat: 40.4004266481, lng: -3.6994419307 },
+  ];
+  it('distM mide 67 m con error < 1 mm', () => {
+    for (const r of REF) expect(Math.abs(distM({ lat: 40.4, lng: -3.7 }, r) - 67)).toBeLessThan(0.001);
+  });
+  it('dest cae a < 1 mm del punto exacto', () => {
+    for (const r of REF) expect(distM(dest({ lat: 40.4, lng: -3.7 }, 67, r.az), r)).toBeLessThan(0.001);
+  });
+});
+
 describe('muros', () => {
   const wall: Wall = { id: 'w', a: dest(C, 20, 80), b: dest(C, 20, 100), heightM: 3, kind: 'muro' };
   it('objetivo detrás del muro → obstruido', () => {
@@ -33,6 +48,12 @@ describe('muros', () => {
     const cone = coneRing(C, 0, 67, 90, 103);
     const sh = wallShadow(C, wall, 67, cone);
     expect(sh).not.toBeNull();
+  });
+  it('muro largo con los dos extremos fuera de alcance también genera sombra', () => {
+    const cone = coneRing(C, 0, 62.7, 0, 103);
+    const long: Wall = { id: 'l', a: dest(C, Math.hypot(110, 25), -77.2), b: dest(C, Math.hypot(110, 25), 77.2), heightM: 8, kind: 'muro' };
+    expect(wallShadow(C, long, 62.7, cone)).not.toBeNull();
+    expect(isObstructed(C, dest(C, 40, 0), [long])).toBe(true);
   });
   it('muro fuera del cono no genera sombra', () => {
     const cone = coneRing(C, 0, 67, 270, 60);

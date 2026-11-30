@@ -157,6 +157,19 @@ export function blindZone(heightM: number, tiltDeg: number, vfovDeg: number) {
   return { blindM: Math.max(0, blindM), farM, lowerRayDeg: lower, upperRayDeg: upper };
 }
 
+/**
+ * Fracción de la altura de la imagen que queda POR ENCIMA de una línea a `elevDeg` sobre la horizontal
+ * (0 = horizonte de una superficie horizontal). Cámara estenopeica: un rayo a θ del eje óptico cae en
+ * y = tan θ / tan(VFOV/2). Con inclinación α hacia abajo, el horizonte está a α + elev por encima del eje.
+ */
+export function fractionAbove(tiltDeg: number, vfovDeg: number, elevDeg = 0): number {
+  const half = rad(vfovDeg / 2);
+  const theta = rad(tiltDeg + elevDeg);
+  if (theta >= half) return 0;
+  if (theta <= -half) return 1;
+  return (1 - Math.tan(theta) / Math.tan(half)) / 2;
+}
+
 export interface CameraOptics {
   focalMm: number;
   hfovDeg: number;

@@ -66,6 +66,9 @@ NOT_CAMERA = re.compile(
     r"body ?cam|dash ?cam|mobile|access\b|bridge|antenna|reader|sensor\b|halo\b)",
     re.I,
 )
+# Referencias que son soportes, cajas o carcasas aunque la descripción diga otra cosa
+# (p. ej. Hikvision DS-1701ZJ-AC1(OS), descrito como «bullet 4MP 2.8-12mm IP67», es un soporte ATEX).
+NOT_CAMERA_ID = re.compile(r"ZJ|BRACKET|JBOX|J-BOX|MOUNT|HOUSING|SUNSHADE|^MS-A\d|^UV-TR-|^SF-(WB|PB|CB)-", re.I)
 IS_CAMERA = re.compile(r"\b(dome|bullet|turret|ptz|pt|fisheye|thermal|camera|cam|indoorcam|outdoorcam|anpr|lpr|box camera|minidome|speed ?dome|cube|eyeball|multisensor|panoramic|panovu|traffic\w*|bispec|pinhole|tcm|positioning system|people count\w*)\b|360\s*[º°]", re.I)
 ANALOG = re.compile(r"\b(hd|tvi|cvi|ahd|analog)\b", re.I)
 
@@ -84,6 +87,8 @@ def brand_of(model: str, supplier: str):
 
 
 def classify(desc: str, model: str):
+    if NOT_CAMERA_ID.search(model):
+        return None
     d = f" {desc} "
     if ANALOG.search(desc) and not re.search(r"\bip\b", desc, re.I):
         return "analogico"

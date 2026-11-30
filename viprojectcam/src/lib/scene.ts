@@ -1,8 +1,8 @@
 import type { Feature, FeatureCollection, Geometry } from 'geojson';
 import type { CameraProduct, Floor, LatLng, PlacedCamera } from '../types';
 import { productById } from '../data/catalog';
-import { cameraOptics, doriLevelAt, ppmAt, DORI_COLOR, type CameraOptics } from './optics';
-import { coneRing, dest, distM, isObstructed, sectorRing, toPos, wallShadow } from './geo';
+import { cameraOptics, doriLevelAt, fractionAbove, ppmAt, DORI_COLOR, type CameraOptics } from './optics';
+import { coneRing, dest, distM, isObstructed, rayWallDistance, sectorRing, toPos, wallShadow } from './geo';
 
 export interface CameraState {
   cam: PlacedCamera;
@@ -15,6 +15,35 @@ export interface CameraState {
   ppm: number;
   level: ReturnType<typeof doriLevelAt>;
   inFov: boolean;
+  /** Porcentaje de imagen con cielo: sobre suelo llano y teniendo en cuenta los muros más altos que la cámara. */
+  sky: { flatPct: number; withWallsPct: number; blockedByWalls: boolean } | null;
+}
+
+/**
+ * Cielo visible en la imagen. Se recorren 31 columnas de la imagen; en cada una el «horizonte» es el
+ * mayor de 0° (suelo llano) y el ángulo de elevación del borde superior de los muros que corta ese rayo.
+ */
+export function skyInImage(cam: PlacedCamera, optics: CameraOptics, floor: Floor) {
+  if (!optics.usesTilt) return null;
+  const tilt = cam.tiltDeg ?? 0;
+  const flat = fractionAbove(tilt, optics.vfovDeg, 0);
+  const N = 31;
+  const halfH = Math.tan((optics.hfovDeg * Math.PI) / 360);
+  let sum = 0;
+  let blocked = false;
+  for (let i = 0; i < N; i++) {
+    const u = -1 + (2 * i) / (N - 1); // posición horizontal en la imagen
+    const off = (Math.atan(u * halfH) * 180) / Math.PI;
+    let elev = 0;
+    for (const w of floor.walls) {
+      const d = rayWallDistance(cam.position, cam.bearingDeg + off, w);
+      if (d == null || w.heightM <= cam.heightM) continue;
+      const e = (Math.atan((w.heightM - cam.heightM) / d) * 180) / Math.PI;
+      if (e > elev) { elev = e; blocked = true; }
+    }
+    sum += fractionAbove(tilt, optics.vfovDeg, elev);
+  }
+  return { flatPct: flat * 100, withWallsPct: (sum / N) * 100, blockedByWalls: blocked };
 }
 
 export function cameraState(cam: PlacedCamera, floor: Floor): CameraState | null {
@@ -39,6 +68,7 @@ export function cameraState(cam: PlacedCamera, floor: Floor): CameraState | null
     ppm,
     level: inFov && !obstructed ? doriLevelAt(targetDistM, optics.dori) : null,
     inFov,
+    sky: skyInImage(cam, optics, floor),
   };
 }
 

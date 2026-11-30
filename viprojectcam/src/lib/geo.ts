@@ -1,19 +1,41 @@
-import { bearing as tBearing, destination, distance, intersect, point, polygon, featureCollection } from '@turf/turf';
+import { intersect, polygon, featureCollection } from '@turf/turf';
 import type { Feature, MultiPolygon, Polygon, Position } from 'geojson';
 import type { LatLng, PlanOverlay, Wall } from '../types';
 
-const pt = (p: LatLng) => point([p.lng, p.lat]);
 export const toPos = (p: LatLng): Position => [p.lng, p.lat];
 export const fromPos = (p: Position): LatLng => ({ lng: p[0], lat: p[1] });
 
+/*
+ * Distancias en metros sobre el elipsoide WGS84 con un plano tangente local (radios de curvatura
+ * a la latitud de trabajo). Para las distancias de CCTV (< 5 km) el error frente a la geodésica
+ * exacta es < 0,01 %; la fórmula esférica de Turf llegaba al 0,34 %.
+ */
+
 /** Punto a `meters` metros en el rumbo `bearingDeg` (0 = norte, horario). */
 export function dest(origin: LatLng, meters: number, bearingDeg: number): LatLng {
-  const d = destination(pt(origin), meters / 1000, bearingDeg, { units: 'kilometers' });
-  return fromPos(d.geometry.coordinates);
+  const r = (bearingDeg * Math.PI) / 180;
+  const x = meters * Math.sin(r);
+  const y = meters * Math.cos(r);
+  // latitud media para que la escala sea la del tramo, no la del origen
+  const mid = fromLocal(origin, x / 2, y / 2);
+  const { kLat, kLng } = metersPerDeg(mid.lat);
+  return { lat: origin.lat + y / kLat, lng: origin.lng + x / kLng };
 }
 
-export const distM = (a: LatLng, b: LatLng) => distance(pt(a), pt(b), { units: 'kilometers' }) * 1000;
-export const bearingDeg = (a: LatLng, b: LatLng) => (tBearing(pt(a), pt(b)) + 360) % 360;
+function deltaM(a: LatLng, b: LatLng) {
+  const { kLat, kLng } = metersPerDeg((a.lat + b.lat) / 2);
+  return { x: (b.lng - a.lng) * kLng, y: (b.lat - a.lat) * kLat };
+}
+
+export const distM = (a: LatLng, b: LatLng) => {
+  const { x, y } = deltaM(a, b);
+  return Math.hypot(x, y);
+};
+
+export const bearingDeg = (a: LatLng, b: LatLng) => {
+  const { x, y } = deltaM(a, b);
+  return ((Math.atan2(x, y) * 180) / Math.PI + 360) % 360;
+};
 
 /** Diferencia angular con signo b − a en (−180, 180]. */
 export function angleDiff(a: number, b: number) {
@@ -74,6 +96,33 @@ function segIntersect(
   return t > 1e-9 && t < 1 - 1e-9 && u >= 0 && u <= 1;
 }
 
+/** Distancia (m) desde `o` hasta el muro siguiendo el rumbo `bearing`, o null si no lo corta. */
+export function rayWallDistance(o: LatLng, bearing: number, w: Wall): number | null {
+  const r = (bearing * Math.PI) / 180;
+  const dx = Math.sin(r);
+  const dy = Math.cos(r);
+  const a = toLocal(o, w.a);
+  const b = toLocal(o, w.b);
+  const ex = b.x - a.x;
+  const ey = b.y - a.y;
+  const den = dx * ey - dy * ex;
+  if (Math.abs(den) < 1e-12) return null;
+  const t = (a.x * ey - a.y * ex) / den; // distancia a lo largo del rayo
+  const u = (a.x * dy - a.y * dx) / den; // posición sobre el muro (0..1)
+  return t > 0.05 && u >= 0 && u <= 1 ? t : null;
+}
+
+/** Distancia mínima (m) del punto p al segmento a–b. */
+export function distToSegmentM(p: LatLng, a: LatLng, b: LatLng) {
+  const A = toLocal(p, a);
+  const B = toLocal(p, b);
+  const ex = B.x - A.x;
+  const ey = B.y - A.y;
+  const len2 = ex * ex + ey * ey;
+  const t = len2 ? Math.max(0, Math.min(1, -(A.x * ex + A.y * ey) / len2)) : 0;
+  return Math.hypot(A.x + t * ex, A.y + t * ey);
+}
+
 /** ¿El segmento a–b cruza el muro? */
 export function segmentCrossesWall(a: LatLng, b: LatLng, w: Wall) {
   const o = a;
@@ -95,7 +144,9 @@ export function wallShadow(
 ): Feature<Polygon | MultiPolygon> | null {
   const dA = distM(cam, wall.a);
   const dB = distM(cam, wall.b);
-  if (dA < 0.05 || dB < 0.05 || (dA >= radius && dB >= radius)) return null;
+  if (dA < 0.05 || dB < 0.05) return null;
+  // Un muro largo puede cruzar el cono con los dos extremos fuera de alcance: se mira la distancia al segmento.
+  if (Math.min(dA, dB) >= radius && distToSegmentM(cam, wall.a, wall.b) >= radius) return null;
   const bA = bearingDeg(cam, wall.a);
   const bB = bearingDeg(cam, wall.b);
   const span = angleDiff(bA, bB);

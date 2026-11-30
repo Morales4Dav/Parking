@@ -327,6 +327,7 @@ export async function generateReport(project: Project, author: User | undefined,
         ['Inclinación', o.usesTilt ? `${f1(s.cam.tiltDeg ?? 0)}°` : 'PTZ (no aplica)'],
         ['Orientación', `${Math.round(s.cam.bearingDeg)}° ${cardinal(s.cam.bearingDeg)}`],
         ['Coordenadas', `${s.cam.position.lat.toFixed(5)}, ${s.cam.position.lng.toFixed(5)}`],
+        ['Cielo en la imagen', s.sky ? `${Math.round(s.sky.withWallsPct)} %` : '-'],
               ], X + 38, y, W - 38, 4.6);
       y = subTitle(doc, 'Características', X, 68);
       y = kv(doc, [

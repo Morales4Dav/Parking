@@ -91,6 +91,24 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
             }),
           }}
         />
+        {cs.sky && (
+          <div className="mt-3">
+            <div className="flex justify-between text-sm">
+              <span className="text-slate-600">Cielo en la imagen</span>
+              <b>{Math.round(cs.sky.withWallsPct)} %</b>
+            </div>
+            <div className="mt-1 flex h-3 overflow-hidden rounded" title="Cielo / suelo en la altura de la imagen">
+              <div className="bg-sky-300" style={{ width: `${cs.sky.withWallsPct}%` }} />
+              <div className="flex-1 bg-lime-700/70" />
+            </div>
+            <p className="mt-1 text-[11px] text-slate-500">
+              {cs.sky.withWallsPct < 0.5
+                ? 'Toda la imagen es suelo: no se ve el horizonte.'
+                : `Sobre suelo llano ${Math.round(cs.sky.flatPct)} %${cs.sky.blockedByWalls ? `; los muros más altos que la cámara lo reducen a ${Math.round(cs.sky.withWallsPct)} %` : ''}.`}
+              {' '}Con {Math.round(o.vfovDeg / 2)}° o más de inclinación no se ve cielo.
+            </p>
+          </div>
+        )}
         <p className="mt-1 text-[11px] text-slate-500">VFOV ≈ {n1(o.vfovDeg)}° (HFOV · pxV/pxH si la ficha no lo da).</p>
       </Section>
 
