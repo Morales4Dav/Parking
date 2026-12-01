@@ -1,5 +1,5 @@
-import type { Project } from '../types';
-import { CATEGORY_LABEL, FORM_LABEL, productById } from '../data/catalog';
+import type { PlacedCamera, Project } from '../types';
+import { CATEGORY_LABEL, FORM_LABEL, productFor, refOf } from '../data/catalog';
 
 /** De momento el presupuesto solo lista cámaras IP (sin soportes, cajas, grabadores ni licencias). */
 export type BudgetCategory = 'Cámaras';
@@ -21,18 +21,23 @@ const sortLabels = (a: string, b: string) => (parseInt(a.slice(1), 10) || 0) - (
 /** Listado de material derivado del plano (sin precios): una línea por referencia de cámara. */
 export function budgetLines(project: Project): BudgetLine[] {
   const devices = project.floors.flatMap((f) => f.devices);
-  const byProduct = new Map<string, string[]>();
-  for (const d of devices) byProduct.set(d.productId, [...(byProduct.get(d.productId) ?? []), d.label]);
-  return [...byProduct].map(([pid, labels]) => {
-    const p = productById(pid);
+  const groups = new Map<string, { cams: PlacedCamera[] }>();
+  for (const d of devices) {
+    // las genéricas se agrupan por sus datos, el resto por referencia
+    const key = d.generic ? `gen:${JSON.stringify(d.generic)}` : `cam:${d.productId}`;
+    groups.set(key, { cams: [...(groups.get(key)?.cams ?? []), d] });
+  }
+  return [...groups].map(([key, { cams }]) => {
+    const p = productFor(cams[0]);
     const lens = p ? (p.lens.maxMm > p.lens.minMm ? `${p.lens.minMm}–${p.lens.maxMm} mm` : `${p.lens.minMm} mm`) : '';
-    const key = `cam:${pid}`;
+    const labels = cams.map((c) => c.label).sort(sortLabels);
+    const res = p?.thermal && p.category === 'termica' ? `${p.thermal.w}×${p.thermal.h} ${p.thermal.pitchUm} µm` : `${p?.resolution.mp} MP`;
     return {
       key,
       category: 'Cámaras' as const,
-      reference: pid,
-      description: p ? `${p.brand} · ${CATEGORY_LABEL[p.category]} ${FORM_LABEL[p.form].toLowerCase()} ${p.resolution.mp} MP · ${lens}` : 'Producto no encontrado',
-      cameras: labels.sort(sortLabels),
+      reference: p ? refOf(p) : cams[0].productId,
+      description: p ? `${p.brand} · ${CATEGORY_LABEL[p.category]} ${FORM_LABEL[p.form].toLowerCase()} ${res} · ${lens}` : 'Producto no encontrado',
+      cameras: labels,
       origin: 'Del plano' as const,
       computedUnits: labels.length,
       units: project.budgetUnits?.[key] ?? labels.length,

@@ -101,6 +101,8 @@ export interface PlacedCamera {
    * (p. ej. 'R' = solo hasta reconocimiento); con `m`, distancia fija. Vacío = alcance completo.
    */
   displayRange?: { level?: 'D' | 'O' | 'R' | 'I'; m?: number };
+  /** Cámara genérica (fuera de catálogo): sus datos los escribe el usuario. productId = 'GENERICA'. */
+  generic?: import('./lib/generic').GenericSpec;
   /** Rumbo del muñeco respecto al norte (por defecto, el de la cámara). */
   targetBearingDeg?: number;
   /**
@@ -117,6 +119,8 @@ export type Category = 'ip' | 'ptz' | 'termica' | 'lpr';
 
 export interface CameraProduct {
   id: string;
+  /** Referencia que se muestra si no es la de Visiotech (Uniview: la del fabricante, IPC…; genéricas). */
+  displayRef?: string;
   /** Ref. del fabricante: uso interno para buscar specs en su web; NO se muestra en la app. */
   manufacturerRef?: string;
   /** Marca tal como la declara Visiotech (Atlas). */

@@ -2,7 +2,7 @@ import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import type { GeoJSONSource, Map as MlMap } from 'maplibre-gl';
 import type { Project, User } from '../types';
-import { CATEGORY_LABEL, FORM_LABEL } from '../data/catalog';
+import { CATEGORY_LABEL, FORM_LABEL, refOf } from '../data/catalog';
 import { buildScene, sceneBounds, type CameraState } from './scene';
 import { DORI_COLOR, DORI_LABEL, DORI_ORDER, DORI_PPM, SOURCE_LABEL, cardinal, platePixels } from './optics';
 import { distM } from './geo';
@@ -221,7 +221,7 @@ export async function generateReport(project: Project, author: User | undefined,
     y = subTitle(doc, `Cámaras (${states.length})`, 216, y + 4);
     doc.setFontSize(8.5);
     for (const s of states.slice(0, 18)) {
-      doc.text(`${s.cam.label}  ${s.product.id}`, 216, y);
+      doc.text(`${s.cam.label}  ${refOf(s.product)}`, 216, y);
       doc.setTextColor(100, 116, 139);
       doc.text(CATEGORY_LABEL[s.product.category], 287, y, { align: 'right' });
       doc.setTextColor(15, 23, 42);
@@ -255,7 +255,7 @@ export async function generateReport(project: Project, author: User | undefined,
       head: [['Cn', 'Modelo', 'Tipo', 'Ubicación', 'Altura', 'Inclin.', 'Orientación', 'Lente', 'Alcance clave']],
       body: states.map((s) => [
         s.cam.label,
-        s.product.id,
+        refOf(s.product),
         `${CATEGORY_LABEL[s.product.category]} ${FORM_LABEL[s.product.form].toLowerCase()}`,
         `${s.cam.position.lat.toFixed(5)}, ${s.cam.position.lng.toFixed(5)}`,
         `${f1(s.cam.heightM)} m`,
@@ -295,10 +295,10 @@ export async function generateReport(project: Project, author: User | undefined,
       const b = sceneBounds(states, [s.cam.id])!;
       const snap = await captureMap(map, project, b, s.cam.id);
       doc.addPage();
-      header(doc, project, `${s.cam.label} · ${s.product.id}`, 3 + i, total);
+      header(doc, project, `${s.cam.label} · ${refOf(s.product)}`, 3 + i, total);
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(15);
-      doc.text(`${s.cam.label} · ${s.product.id}`, 10, 23);
+      doc.text(`${s.cam.label} · ${refOf(s.product)}`, 10, 23);
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(9);
       doc.setTextColor(100, 116, 139);
@@ -376,7 +376,8 @@ export async function generateReport(project: Project, author: User | undefined,
         y = kv(doc, [
           ['Analítica', a.product ? `${a.product.vendor} ${a.product.product}` : 'Indicada por el usuario'],
           ['Detección de persona', `${f1(a.reachM)} m${a.reachM < a.rangeM - 0.5 ? ` (recortado por inclinación; ${f1(a.rangeM)} m)` : ''}`],
-          ...(a.pxRequired ? ([['Criterio', `persona >= ${Math.round(a.pxRequired)} px de alto`]] as [string, string][]) : []),
+          ...(a.vehicleM ? ([['Detección de vehículo', `${f1(a.vehicleM)} m`]] as [string, string][]) : []),
+          ['Origen', a.method === 'tabla' ? 'tabla del fabricante de la analítica' : a.method === 'manual' ? 'indicado por el usuario' : `calculado (criterio ${Math.round(a.pxRequired ?? 0)} px de persona)`],
         ], X, y, W, 4.6);
       }
       y = subTitle(doc, `Objetivo a ${f1(s.targetDistM)} m`, X, y + 3);

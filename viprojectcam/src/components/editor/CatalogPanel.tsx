@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { CameraProduct, Category, Project } from '../../types';
-import { BRANDS, CATALOG, CATEGORY_LABEL, FORM_LABEL, brandOf } from '../../data/catalog';
+import { BRANDS, CATALOG, CATEGORY_LABEL, FORM_LABEL, brandOf, refOf } from '../../data/catalog';
 import { useStore } from '../../store/store';
 import { CATEGORIES_FOR, TYPE_LABEL } from '../ProjectTypes';
 import { mapRef } from '../../lib/mapRef';
@@ -40,12 +40,13 @@ export default function CatalogPanel({ project, readOnly }: { project: Project; 
       .filter((p) => !qq || `${p.id} ${p.manufacturerRef ?? ''} ${p.brand} ${p.family ?? ''} ${p.description ?? ''}`.toLowerCase().includes(qq));
   }, [q, cats, lensF, allowed]);
 
-  const place = (p: CameraProduct) => {
+  const place = (p: CameraProduct) => placeId(p.id);
+  const placeId = (id: string) => {
     const m = mapRef.current;
     if (!m || readOnly) return;
     const c = m.getCenter();
     const s = useStore.getState();
-    const cam = defaultCamera(p.id, { lat: c.lat, lng: c.lng }, project, floor);
+    const cam = defaultCamera(id, { lat: c.lat, lng: c.lng }, project, floor);
     if (typeof cam === 'string') return s.showToast(cam);
     s.select({ kind: 'camera', id: s.addCamera(cam) });
   };
@@ -78,6 +79,26 @@ export default function CatalogPanel({ project, readOnly }: { project: Project; 
         </div>
       </div>
       <div className="flex-1 overflow-y-auto p-3">
+        {!readOnly && (
+          <div className="mb-3 rounded-xl border border-dashed border-slate-300 p-2.5">
+            <div className="text-sm font-semibold">Cámara genérica</div>
+            <div className="mb-2 text-[11px] text-slate-500">Para una cámara fuera de catálogo: luego escribes sus datos.</div>
+            <div className="flex gap-1.5">
+              {(['visible', 'termica'] as const).map((k) => (
+                <button
+                  key={k}
+                  draggable
+                  onDragStart={(e) => { e.dataTransfer.setData('text/x-product', `GENERICA:${k}`); e.dataTransfer.effectAllowed = 'copy'; }}
+                  onClick={() => placeId(`GENERICA:${k}`)}
+                  className="chip cursor-grab"
+                  title="Arrastra al mapa o pulsa para colocar en el centro"
+                >
+                  + {k === 'visible' ? 'Visible' : 'Térmica'}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         <div className="section-title mb-2 px-1">Marcas</div>
         {BRANDS.map((b) => {
           const items = filtered.filter((p) => brandOf(p) === b.name);
@@ -103,7 +124,7 @@ export default function CatalogPanel({ project, readOnly }: { project: Project; 
                       className={`group flex items-center gap-2 rounded-xl border p-2.5 ${onMap.has(p.id) ? 'border-blue-600 bg-blue-50/40' : 'hover:border-slate-300'} ${readOnly ? '' : 'cursor-grab'}`}
                     >
                       <div className="min-w-0 flex-1">
-                        <div className="truncate text-sm font-semibold" title={p.id}>{p.id}</div>
+                        <div className="truncate text-sm font-semibold" title={p.id}>{refOf(p)}</div>
                         <div className="truncate text-[11px] font-medium text-slate-600">{p.brand}</div>
                         <div className="truncate text-xs text-slate-500">{CATEGORY_LABEL[p.category]} · {productSummary(p)}</div>
                         {p.description && <div className="truncate text-[10px] text-slate-400" title={p.description}>{p.description}</div>}

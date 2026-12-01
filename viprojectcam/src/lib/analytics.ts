@@ -1,41 +1,60 @@
 import type { CameraProduct, PlacedCamera, Project } from '../types';
-import { ANALYTICS, analyticsById, type AnalyticsKind, type AnalyticsProduct } from '../data/analytics';
+import { ANALYTICS, analyticsById, type AnalyticsProduct, type AnalyticsRow } from '../data/analytics';
 import type { CameraOptics } from './optics';
 import { PERSON_HEIGHT_M } from './optics';
 
-const rad = (d: number) => (d * Math.PI) / 180;
+/** De momento la analítica solo se configura en térmicas. */
+export const supportsAnalytics = (p: CameraProduct) => p.category === 'termica' && !!p.thermal;
+export const compatibleAnalytics = (p: CameraProduct) => (supportsAnalytics(p) ? ANALYTICS.filter((a) => a.kind === 'termica') : []);
 
-/** Ángulo por píxel (rad), aproximación de ángulo pequeño. */
-const ifov = (hfovDeg: number, px: number) => (2 * Math.tan(rad(hfovDeg) / 2)) / px;
+/** Ángulo que ve un píxel (rad). Con tamaño de píxel y focal es exacto: pitch / f. */
+export const ifovRad = (pitchUm: number, focalMm: number) => (pitchUm * 1e-3) / focalMm;
 
-/** Píxeles de alto que la analítica necesita sobre una persona de 1,8 m (deducido de su referencia). */
-export function requiredPersonPx(a: AnalyticsProduct): number | null {
-  if (!a.ref?.px) return null;
-  return PERSON_HEIGHT_M / (ifov(a.ref.hfovDeg, a.ref.px) * a.ref.rangeM);
+/** Píxeles de alto de una persona de 1,8 m a la distancia de detección de una fila de la tabla. */
+export const rowPersonPx = (row: AnalyticsRow) => PERSON_HEIGHT_M / (ifovRad(row.pitchUm, row.lensMm) * row.personM);
+
+const median = (xs: number[]) => {
+  const s = [...xs].sort((a, b) => a - b);
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+};
+
+/**
+ * Criterio de la analítica para un tamaño de píxel: mediana de los px de persona de sus filas con ese
+ * pitch (si no hay ninguna, de todas). Davantis DaView S con 12 µm ≈ 15 px.
+ */
+export function criterionPx(a: AnalyticsProduct, pitchUm: number): number {
+  const same = a.rows.filter((r) => Math.abs(r.pitchUm - pitchUm) < 0.5);
+  return median((same.length ? same : a.rows).map(rowPersonPx));
 }
 
-export const kindOf = (p: CameraProduct): AnalyticsKind => (p.category === 'termica' ? 'termica' : 'visible');
-export const compatibleAnalytics = (p: CameraProduct) => ANALYTICS.filter((a) => a.kind === kindOf(p));
+const vehicleRatio = (a: AnalyticsProduct) => {
+  const rs = a.rows.filter((r) => r.vehicleM);
+  return rs.length ? median(rs.map((r) => r.vehicleM! / r.personM)) : undefined;
+};
 
 export interface AnalyticsResult {
   product?: AnalyticsProduct;
-  /** Alcance de detección de persona con la analítica, antes de recortar por inclinación. */
+  /** Detección de persona con la analítica, antes de recortar por inclinación. */
   rangeM: number;
-  /** Alcance efectivo: limitado además por la inclinación (rayo superior). */
+  /** Alcance efectivo: limitado además por la inclinación. */
   reachM: number;
+  vehicleM?: number;
+  /** Fila de la tabla que coincide exactamente con la cámara (si la hay). */
+  row?: AnalyticsRow;
   pxRequired?: number;
-  method: 'criterio-px' | 'escala-fov' | 'manual';
+  method: 'tabla' | 'criterio-px' | 'manual';
   fromProject: boolean;
 }
 
-/** Analítica efectiva de una cámara: la suya si la ha cambiado; si no, la del proyecto según su tipo. */
+/** Analítica efectiva de una cámara: la suya si la ha cambiado; si no, la del proyecto. */
 export function resolveAnalytics(cam: PlacedCamera, product: CameraProduct, project?: Pick<Project, 'analytics'>) {
+  if (!supportsAnalytics(product)) return { id: undefined, fromProject: false, manualM: undefined };
   const choice = cam.analytics?.choice ?? 'proyecto';
   if (choice === 'ninguna') return { id: undefined, fromProject: false, manualM: undefined };
   if (choice === 'manual') return { id: 'manual', fromProject: false, manualM: cam.analytics?.manualRangeM };
   if (choice !== 'proyecto') return { id: choice, fromProject: false, manualM: undefined };
-  const id = kindOf(product) === 'termica' ? project?.analytics?.thermalId : project?.analytics?.visibleId;
-  return { id, fromProject: true, manualM: undefined };
+  return { id: project?.analytics?.thermalId, fromProject: true, manualM: undefined };
 }
 
 export function analyticsRange(
@@ -52,21 +71,25 @@ export function analyticsRange(
     return { rangeM: r.manualM, reachM: Math.min(r.manualM, optics.farM), method: 'manual', fromProject: false };
   }
   const a = analyticsById(r.id, list);
-  if (!a?.ref || a.kind !== kindOf(product)) return null;
-  let rangeM: number;
-  let pxRequired: number | undefined;
-  let method: AnalyticsResult['method'];
-  if (a.kind === 'termica') {
-    const px = product.thermal?.w;
-    const n = requiredPersonPx(a);
-    if (!px || !n) return null;
-    pxRequired = n;
-    rangeM = PERSON_HEIGHT_M / (ifov(optics.hfovDeg, px) * n);
-    method = 'criterio-px';
-  } else {
-    // Visible: la analítica trabaja a una resolución interna fija, así que el alcance escala con el campo de visión.
-    rangeM = (a.ref.rangeM * Math.tan(rad(a.ref.hfovDeg) / 2)) / Math.tan(rad(optics.hfovDeg) / 2);
-    method = 'escala-fov';
+  const t = product.thermal;
+  if (!a || !a.rows.length || !t) return null;
+  const f = optics.focalMm;
+  const pitch = t.pitchUm || 17;
+  const ratio = vehicleRatio(a);
+
+  // 1) La cámara coincide con una fila de la tabla: dato del fabricante de la analítica
+  const row = a.rows.find((x) => Math.abs(x.lensMm - f) <= 0.3 && Math.abs(x.pitchUm - pitch) < 0.5 && x.w === t.w);
+  if (row) {
+    return {
+      product: a, row, rangeM: row.personM, reachM: Math.min(row.personM, optics.farM),
+      vehicleM: row.vehicleM, pxRequired: rowPersonPx(row), method: 'tabla', fromProject: r.fromProject,
+    };
   }
-  return { product: a, rangeM, reachM: Math.min(rangeM, optics.farM), pxRequired, method, fromProject: r.fromProject };
+  // 2) Si no: criterio de px de esa analítica para ese tamaño de píxel, aplicado a la visión de esta térmica
+  const n = criterionPx(a, pitch);
+  const rangeM = PERSON_HEIGHT_M / (ifovRad(pitch, f) * n);
+  return {
+    product: a, rangeM, reachM: Math.min(rangeM, optics.farM), vehicleM: ratio ? rangeM * ratio : undefined,
+    pxRequired: n, method: 'criterio-px', fromProject: r.fromProject,
+  };
 }

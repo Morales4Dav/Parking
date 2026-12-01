@@ -1,7 +1,7 @@
 import type { Feature, FeatureCollection, Geometry } from 'geojson';
 import type { CameraProduct, Floor, LatLng, PlacedCamera, Project } from '../types';
 import { analyticsRange, type AnalyticsResult } from './analytics';
-import { productById } from '../data/catalog';
+import { productFor } from '../data/catalog';
 import { cameraOptics, doriLevelAt, fractionAbove, ppmAt, DORI_COLOR, type CameraOptics } from './optics';
 import { coneRing, dest, distM, isObstructed, rayWallDistance, sectorRing, toPos, wallShadow } from './geo';
 
@@ -63,7 +63,7 @@ export function shownRange(cam: PlacedCamera, optics: CameraOptics): { shownM: n
 }
 
 export function cameraState(cam: PlacedCamera, floor: Floor, project?: Pick<Project, 'analytics'>): CameraState | null {
-  const product = productById(cam.productId);
+  const product = productFor(cam);
   if (!product) return null;
   const optics = cameraOptics(product, cam);
   const targetDistM = cam.targetDistanceM ?? Math.max(1, Math.min(optics.dori.R, optics.reachM) * 1.2);

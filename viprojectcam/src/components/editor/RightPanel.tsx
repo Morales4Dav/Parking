@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import type { Floor, Project, ProjectType, Wall } from '../../types';
 import { useStore } from '../../store/store';
-import { productById } from '../../data/catalog';
+import { productFor, refOf } from '../../data/catalog';
 import { PROJECT_TYPES } from '../ProjectTypes';
 import { fileToOverlay } from '../../lib/planUpload';
 import { mapRef } from '../../lib/mapRef';
@@ -9,7 +9,7 @@ import { fmtM, distM } from '../../lib/geo';
 import { rulerLength } from '../../lib/scene';
 import CameraPanel from './CameraPanel';
 import { ANALYTICS, analyticsById, analyticsLabel } from '../../data/analytics';
-import { kindOf } from '../../lib/analytics';
+import { supportsAnalytics } from '../../lib/analytics';
 import { Section, Slider } from './ui';
 
 export default function RightPanel({ project, floor, readOnly }: { project: Project; floor: Floor; readOnly: boolean }) {
@@ -143,7 +143,7 @@ function ProjectPanel({ project, floor, readOnly }: { project: Project; floor: F
         {floor.devices.length === 0 && <p className="text-sm text-slate-500">Arrastra una cámara del catálogo al mapa.</p>}
         <ul className="space-y-1">
           {floor.devices.map((d) => {
-            const p = productById(d.productId);
+            const p = productFor(d);
             return (
               <li key={d.id}>
                 <button className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-slate-50" onClick={() => {
@@ -151,7 +151,7 @@ function ProjectPanel({ project, floor, readOnly }: { project: Project; floor: F
                   mapRef.current?.easeTo({ center: [d.position.lng, d.position.lat] });
                 }}>
                   <span className="rounded bg-navy px-1.5 text-xs font-bold text-white">{d.label}</span>
-                  <span className="truncate">{d.productId}<span className="ml-1 text-xs text-slate-500">{p?.brand}</span></span>
+                  <span className="truncate">{p ? refOf(p) : d.productId}<span className="ml-1 text-xs text-slate-500">{p?.brand}</span></span>
                 </button>
               </li>
             );
@@ -192,30 +192,25 @@ function ProjectPanel({ project, floor, readOnly }: { project: Project; floor: F
 
 function AnalyticsProjectSection({ project, floor, readOnly }: { project: Project; floor: Floor; readOnly: boolean }) {
   const { updateProject } = useStore.getState();
-  const kinds = floor.devices.map((d) => {
-    const p = productById(d.productId);
-    return p ? kindOf(p) : 'visible';
-  });
-  const nT = kinds.filter((k) => k === 'termica').length;
-  const nV = kinds.length - nT;
-  const set = (k: 'thermalId' | 'visibleId', v: string) =>
-    updateProject(project.id, (p) => ({ analytics: { ...(p.analytics ?? {}), [k]: v || undefined } }));
-  const sel = (k: 'thermalId' | 'visibleId', kind: 'termica' | 'visible', label: string, n: number) => (
-    <label className="mb-3 block">
-      <span className="label">{label} <span className="font-normal text-slate-400">({n} en el plano)</span></span>
-      <select className="input" disabled={readOnly} value={analyticsById(project.analytics?.[k])?.id ?? ''} onChange={(e) => set(k, e.target.value)}>
-        <option value="">No llevan analítica</option>
-        {ANALYTICS.filter((a) => a.kind === kind).map((a) => (
-          <option key={a.id} value={a.id}>{analyticsLabel(a)}{a.ref ? '' : ' (sin datos)'}</option>
-        ))}
-      </select>
-    </label>
-  );
+  const nT = floor.devices.filter((d) => {
+    const p = productFor(d);
+    return p ? supportsAnalytics(p) : false;
+  }).length;
   return (
     <Section title="Analítica">
-      <p className="mb-3 text-xs text-slate-500">Se aplica a todas las cámaras de ese tipo; en cada cámara se puede cambiar.</p>
-      {sel('thermalId', 'termica', '¿Las térmicas llevan analítica?', nT)}
-      {sel('visibleId', 'visible', '¿Las visibles llevan analítica?', nV)}
+      <label className="block">
+        <span className="label">¿Las térmicas llevan analítica? <span className="font-normal text-slate-400">({nT} en el plano)</span></span>
+        <select
+          className="input"
+          disabled={readOnly}
+          value={analyticsById(project.analytics?.thermalId)?.id ?? ''}
+          onChange={(e) => updateProject(project.id, (p) => ({ analytics: { ...(p.analytics ?? {}), thermalId: e.target.value || undefined } }))}
+        >
+          <option value="">No llevan analítica</option>
+          {ANALYTICS.filter((a) => a.kind === 'termica').map((a) => <option key={a.id} value={a.id}>{analyticsLabel(a)}</option>)}
+        </select>
+      </label>
+      <p className="mt-2 text-xs text-slate-500">Se aplica a todas las térmicas; en cada una se puede cambiar. La distancia se adapta a la lente y al tamaño de píxel de cada térmica.</p>
     </Section>
   );
 }

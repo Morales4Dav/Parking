@@ -1,15 +1,17 @@
 import type { Floor, PlacedCamera } from '../../types';
 import { useStore, useOpenProject } from '../../store/store';
 import { analyticsById, analyticsLabel } from '../../data/analytics';
-import { compatibleAnalytics, kindOf, resolveAnalytics } from '../../lib/analytics';
-import { CATEGORY_LABEL, FORM_LABEL } from '../../data/catalog';
+import { compatibleAnalytics, supportsAnalytics } from '../../lib/analytics';
+import { CATEGORY_LABEL, FORM_LABEL, refOf } from '../../data/catalog';
 import { cameraState } from '../../lib/scene';
 import {
   DORI_COLOR, DORI_LABEL, DORI_ORDER, DORI_PPM, NIGHT_FACTOR, cardinal, nightRange, normalizeBearing, platePixels,
 } from '../../lib/optics';
 import { fmtM } from '../../lib/geo';
 import { sideViewSvg } from '../../lib/sideView';
-import { Kpi, Section, Slider, SourceBadge } from './ui';
+import { Kpi, NumField, Section, Slider, SourceBadge } from './ui';
+import { THERMAL_RESOLUTIONS, VISIBLE_RESOLUTIONS, defaultGeneric, type GenericSpec } from '../../lib/generic';
+import { SENSOR_WIDTH_MM } from '../../lib/optics';
 import TargetSim from './TargetSim';
 
 const n1 = (n: number) => n.toLocaleString('es-ES', { maximumFractionDigits: 1 });
@@ -37,7 +39,7 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
             {p.brand} · {CATEGORY_LABEL[p.category]}
           </div>
           <div className="flex items-center gap-2">
-            <div className="truncate text-lg font-bold">{p.id}</div>
+            <div className="truncate text-lg font-bold">{refOf(p)}</div>
             {!readOnly && (
               <button className="ml-auto shrink-0 rounded-md border px-2 py-0.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" title="Copia con los mismos ajustes (Ctrl+D)" onClick={() => useStore.getState().duplicateCamera(cam.id)}>
                 Duplicar
@@ -48,6 +50,7 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
         </div>
       </div>
 
+      {cam.generic && <GenericEditor g={cam.generic} readOnly={readOnly} onChange={(g) => up({ generic: g })} />}
       {!!p.specsPending?.length && (
         <div className="mx-5 mt-4 rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-xs text-amber-900">
           <b>Datos técnicos estimados</b> a partir de la descripción del catálogo. Pendiente de ficha: {p.specsPending.join(', ')}.
@@ -56,7 +59,7 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
       )}
       {/* Datos */}
       <div className="grid grid-cols-2 gap-2 border-b px-5 py-4">
-        <Kpi label="Resolución" value={`${p.resolution.mp} MP · ${p.resolution.w}×${p.resolution.h}`} />
+        <Kpi label="Resolución" value={cam.generic?.kind === 'termica' && p.thermal ? `Térmica ${p.thermal.w}×${p.thermal.h}` : `${p.resolution.mp} MP · ${p.resolution.w}×${p.resolution.h}`} />
         <Kpi label="Sensor" value={p.category === 'termica' && p.thermal ? `${p.sensor} · ${p.thermal.w}×${p.thermal.h}` : `${p.sensor} CMOS`} />
         <Kpi label="Lente" value={vari ? `${n1(o.focalMm)} mm (${p.lens.minMm}–${p.lens.maxMm})` : `${p.lens.minMm} mm fija`} extra={<SourceBadge s={o.lensSource} />} />
         <Kpi label="Ángulo horizontal" value={`${n1(o.hfovDeg)}°`} extra={<SourceBadge s={o.hfovSource} />} />
@@ -249,13 +252,12 @@ function AnalyticsSection({ cs, readOnly, onChange }: {
 }) {
   const project = useOpenProject();
   const { cam, product: p, analytics: a } = cs;
+  if (!supportsAnalytics(p)) return null; // de momento, analítica solo en térmicas
   const raw = cam.analytics?.choice ?? 'proyecto';
   const choice = ['proyecto', 'ninguna', 'manual'].includes(raw) ? raw : analyticsById(raw)?.id ?? raw;
-  const projId = kindOf(p) === 'termica' ? project?.analytics?.thermalId : project?.analytics?.visibleId;
-  const projA = analyticsById(projId);
+  const projA = analyticsById(project?.analytics?.thermalId);
   const compatible = compatibleAnalytics(p);
-  const resolved = resolveAnalytics(cam, p, project);
-  const pendingSel = resolved.id && resolved.id !== 'manual' && !analyticsById(resolved.id)?.ref;
+  const t = p.thermal!;
   return (
     <Section title="Analítica" right={a ? <span className="rounded bg-violet-100 px-2 py-0.5 text-xs font-bold text-violet-800">{fmtM(a.reachM, 0)}</span> : undefined}>
       <label className="label">¿Lleva analítica?</label>
@@ -267,9 +269,7 @@ function AnalyticsSection({ cs, readOnly, onChange }: {
       >
         <option value="proyecto">Como el proyecto ({projA ? analyticsLabel(projA) : 'sin analítica'})</option>
         <option value="ninguna">No, sin analítica</option>
-        {compatible.map((x) => (
-          <option key={x.id} value={x.id}>{analyticsLabel(x)}{x.ref ? '' : ' (sin datos)'}</option>
-        ))}
+        {compatible.map((x) => <option key={x.id} value={x.id}>{analyticsLabel(x)}</option>)}
         <option value="manual">Otra: alcance escrito a mano</option>
       </select>
       {choice === 'manual' && (
@@ -285,25 +285,122 @@ function AnalyticsSection({ cs, readOnly, onChange }: {
           <span className="text-sm text-slate-500">m de detección de persona</span>
         </div>
       )}
-      {pendingSel && <p className="mt-2 rounded bg-amber-50 p-2 text-xs text-amber-800">Sin distancias todavía para esta analítica: se añadirán cuando tengamos su ficha.</p>}
       {a && (
         <div className="mt-3 space-y-1 text-sm">
-          <div className="flex justify-between"><span className="text-slate-600">Detección de persona con analítica</span><b>{fmtM(a.rangeM, 0)}</b></div>
+          <div className="flex justify-between"><span className="text-slate-600">Detección de persona</span><b>{fmtM(a.rangeM, 0)}</b></div>
+          {a.vehicleM && <div className="flex justify-between"><span className="text-slate-600">Detección de vehículo</span><b>{fmtM(a.vehicleM, 0)}</b></div>}
+          <div className="flex justify-between"><span className="text-slate-600">Zona ciega (altura {n1(cam.heightM)} m)</span><b>{fmtM(cs.optics.blindM)}</b></div>
           {a.reachM < a.rangeM - 0.5 && (
             <div className="rounded bg-amber-50 px-2 py-1 text-xs text-amber-800">La inclinación ({n1(cs.optics.tiltDeg)}°) la recorta a {fmtM(a.reachM, 0)}: baja la inclinación para aprovecharla.</div>
           )}
-          {a.product?.ref && (
+          {a.product && (
             <p className="text-[11px] text-slate-500">
-              {a.method === 'criterio-px'
-                ? `Criterio ${a.product.vendor}: persona de 1,8 m con ≥ ${Math.round(a.pxRequired!)} px de alto, deducido de su referencia (${a.product.ref.px} px, ${a.product.ref.lensMm} mm → ${a.product.ref.rangeM} m${a.product.ref.blindM ? `, zona ciega ${a.product.ref.blindM} m` : ''}).`
-                : `Escalado desde la referencia de ${a.product.vendor} (${a.product.ref.lensMm} mm, ${a.product.ref.hfovDeg}° → ${a.product.ref.rangeM} m) según el ángulo de esta cámara.`}
-              {a.product.ref.conditions ? ` Condiciones: ${a.product.ref.conditions}.` : ''} Fuente: calculado a partir de la ficha de la analítica.
+              {a.method === 'tabla'
+                ? `Dato de la tabla de ${a.product.vendor} para esta térmica (${a.row!.lensMm} mm, ${a.row!.w}×${a.row!.h}, ${a.row!.pitchUm} µm).`
+                : `Esta lente no está en la tabla de ${a.product.vendor}: calculado con su criterio para ${t.pitchUm} µm (persona de 1,8 m con unos ${Math.round(a.pxRequired!)} px de alto) y la focal de esta térmica.`}
+              {a.product.conditions ? ` Condiciones: ${a.product.conditions}.` : ''} La zona ciega la calcula la app con la altura y la inclinación.
             </p>
           )}
           {a.method === 'manual' && <p className="text-[11px] text-slate-500">Alcance escrito a mano por el usuario.</p>}
         </div>
       )}
-      {!a && !pendingSel && compatible.length === 0 && <p className="mt-2 text-xs text-slate-500">No hay analíticas para este tipo de cámara.</p>}
+    </Section>
+  );
+}
+
+/** Datos de una cámara genérica: los escribe el usuario y la app calcula el resto. */
+function GenericEditor({ g, readOnly, onChange }: { g: GenericSpec; readOnly: boolean; onChange: (g: GenericSpec) => void }) {
+  const set = (patch: Partial<GenericSpec>) => onChange({ ...g, ...patch });
+  const vari = g.lensMaxMm > g.lensMinMm;
+  const row = (label: string, el: JSX.Element) => (
+    <label className="flex items-center justify-between gap-2 py-1 text-sm">
+      <span className="text-slate-600">{label}</span>
+      {el}
+    </label>
+  );
+  const sel = 'rounded border border-slate-300 px-1.5 py-1 text-sm';
+  const resKey = `${g.w}x${g.h}`;
+  const tKey = g.thermal ? `${g.thermal.w}x${g.thermal.h}` : '';
+  return (
+    <Section title="Datos de la cámara genérica" right={<SourceBadge s="calculado" />}>
+      <div className="mb-2 flex gap-1.5">
+        {(['visible', 'termica'] as const).map((k) => (
+          <button key={k} disabled={readOnly} className={g.kind === k ? 'chip-on' : 'chip'} onClick={() => g.kind !== k && onChange({ ...defaultGeneric(k), form: g.form })}>
+            {k === 'visible' ? 'Visible' : 'Térmica'}
+          </button>
+        ))}
+      </div>
+      {row('Forma', (
+        <select className={sel} disabled={readOnly} value={g.form} onChange={(e) => set({ form: e.target.value as GenericSpec['form'] })}>
+          {(['bullet', 'domo', 'turret', 'ptz', 'fisheye', 'otra'] as const).map((f) => <option key={f} value={f}>{FORM_LABEL[f]}</option>)}
+        </select>
+      ))}
+      {g.kind === 'termica' && g.thermal ? (
+        <>
+          {row('Resolución térmica', (
+            <select className={sel} disabled={readOnly} value={tKey} onChange={(e) => { const [w, h] = e.target.value.split('x').map(Number); set({ thermal: { ...g.thermal!, w, h }, w, h }); }}>
+              {THERMAL_RESOLUTIONS.map((r) => <option key={`${r.w}x${r.h}`} value={`${r.w}x${r.h}`}>{r.w} × {r.h}</option>)}
+            </select>
+          ))}
+          {row('Tamaño de píxel', (
+            <select className={sel} disabled={readOnly} value={g.thermal.pitchUm} onChange={(e) => set({ thermal: { ...g.thermal!, pitchUm: Number(e.target.value) }, sensor: `${e.target.value} µm` })}>
+              {[12, 17].map((x) => <option key={x} value={x}>{x} µm</option>)}
+            </select>
+          ))}
+        </>
+      ) : (
+        <>
+          {row('Resolución', (
+            <select className={sel} disabled={readOnly} value={resKey} onChange={(e) => { const [w, h] = e.target.value.split('x').map(Number); set({ w, h }); }}>
+              {VISIBLE_RESOLUTIONS.map((r) => <option key={`${r.w}x${r.h}`} value={`${r.w}x${r.h}`}>{r.label}</option>)}
+            </select>
+          ))}
+          {row('Sensor', (
+            <select className={sel} disabled={readOnly} value={g.sensor} onChange={(e) => set({ sensor: e.target.value })}>
+              {Object.keys(SENSOR_WIDTH_MM).map((k) => <option key={k} value={k}>{k}</option>)}
+            </select>
+          ))}
+          {row('Alcance IR (m)', <NumField value={g.irM} min={0} max={500} allowEmpty disabled={readOnly} onChange={(v) => set({ irM: v || undefined })} />)}
+        </>
+      )}
+      <div className="mt-1 flex gap-1.5">
+        {(['fija', 'varifocal'] as const).map((k) => (
+          <button key={k} disabled={readOnly} className={(k === 'varifocal') === vari ? 'chip-on' : 'chip'} onClick={() => set({ lensMaxMm: k === 'fija' ? g.lensMinMm : Math.max(g.lensMinMm * 4, g.lensMinMm + 1) })}>
+            {k === 'fija' ? 'Lente fija' : 'Varifocal'}
+          </button>
+        ))}
+      </div>
+      {row(vari ? 'Focal mínima (mm)' : 'Focal (mm)', <NumField value={g.lensMinMm} min={0.8} max={300} disabled={readOnly} onChange={(v) => v && set({ lensMinMm: v, lensMaxMm: vari ? Math.max(g.lensMaxMm, v + 0.1) : v })} />)}
+      {vari && row('Focal máxima (mm)', <NumField value={g.lensMaxMm} min={g.lensMinMm + 0.1} max={500} disabled={readOnly} onChange={(v) => v && set({ lensMaxMm: v })} />)}
+      <details className="mt-2 text-sm">
+        <summary className="cursor-pointer text-xs font-semibold text-blue-700">Datos de ficha (opcional: mandan sobre el cálculo)</summary>
+        {row('Ángulo horizontal a focal mín. (°)', <NumField value={g.hfovMinDeg} min={1} max={360} allowEmpty disabled={readOnly} onChange={(v) => set({ hfovMinDeg: v })} />)}
+        {vari && row('Ángulo horizontal a focal máx. (°)', <NumField value={g.hfovMaxDeg} min={0.5} max={360} allowEmpty disabled={readOnly} onChange={(v) => set({ hfovMaxDeg: v })} />)}
+        {g.kind === 'visible' && (
+          <div className="mt-1">
+            <span className="text-xs text-slate-500">DORI de ficha a focal mínima (m): rellena los cuatro</span>
+            <div className="mt-1 grid grid-cols-4 gap-1">
+              {(['D', 'O', 'R', 'I'] as const).map((k) => (
+                <label key={k} className="text-center text-[11px] text-slate-500">
+                  {k}
+                  <NumField
+                    className="w-full rounded border border-slate-300 px-1 py-0.5 text-right text-sm"
+                    value={g.dori?.[k]}
+                    min={0.5}
+                    allowEmpty
+                    disabled={readOnly}
+                    onChange={(v) => {
+                      const d = { D: g.dori?.D ?? 0, O: g.dori?.O ?? 0, R: g.dori?.R ?? 0, I: g.dori?.I ?? 0, [k]: v ?? 0 };
+                      set({ dori: d.D && d.O && d.R && d.I ? d : v == null && !g.dori ? undefined : (d as GenericSpec['dori']) });
+                    }}
+                  />
+                </label>
+              ))}
+            </div>
+          </div>
+        )}
+      </details>
+      <p className="mt-2 text-[11px] text-slate-500">Con estos datos la app calcula ángulo, {g.kind === 'termica' ? 'Johnson y analítica' : 'DORI'} y zona ciega.</p>
     </Section>
   );
 }

@@ -180,9 +180,10 @@ def thermal_of(desc: str):
     if not m:
         return None
     w = int(m.group(1))
-    p = re.search(r"(\d+)\s*[μu]m", desc)
-    pitch = int(p.group(1)) if p else 12
-    return w, THERMAL_RES[w], pitch
+    p = re.search(r"(\d+)\s*[μuµ]m", desc)
+    # Sin dato: 17 µm, la opción conservadora (da menos distancia de analítica)
+    pitch = int(p.group(1)) if p else 17
+    return w, THERMAL_RES[w], pitch, bool(p)
 
 
 def johnson(f_mm: float, pitch_um: float):
@@ -298,6 +299,8 @@ def main(path: str, fichas: str | None = None, plantilla: str | None = None, nvr
 
         p: dict = {
             "id": model,
+            # Uniview se muestra con la referencia del fabricante (IPC…), sin el «UV-» de Visiotech
+            "displayRef": (supplier_model or re.sub(r"^UV-", "", model, flags=re.I)) if brand == "Uniview" else None,
             "manufacturerRef": supplier_model or None,
             "brand": brand,
             "family": family,
@@ -310,7 +313,9 @@ def main(path: str, fichas: str | None = None, plantilla: str | None = None, nvr
             "status": clean(r["odoo status"]) or None,
         }
         if th:
-            w, h, pitch = th
+            w, h, pitch, pitch_known = th
+            if not pitch_known:
+                pending.append("píxel térmico (supuesto 17 µm)")
             sensor_w = w * pitch / 1000
             p["thermal"] = {"w": w, "h": h, "pitchUm": pitch, "johnson": johnson(lmin, pitch)}
             p["sensor"] = f"{pitch} µm"

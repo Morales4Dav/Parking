@@ -1,4 +1,5 @@
-import type { CameraProduct } from '../types';
+import type { CameraProduct, PlacedCamera } from '../types';
+import { genericProduct } from '../lib/generic';
 import seed from './specs-verified.json';
 
 /**
@@ -37,6 +38,12 @@ const BRAND_ALIASES: Record<string, string> = {
 export const brandOf = (p: CameraProduct) => BRAND_ALIASES[p.brand] ?? p.brand;
 
 export const productById = (id: string) => CATALOG.find((p) => p.id === id);
+
+/** Producto de una cámara colocada: el del catálogo o el construido con sus datos si es genérica. */
+export const productFor = (cam: Pick<PlacedCamera, 'productId' | 'generic'>) => (cam.generic ? genericProduct(cam.generic) : productById(cam.productId));
+
+/** Referencia que se enseña al usuario (Uniview: la del fabricante; genéricas: «Cámara genérica»). */
+export const refOf = (p: Pick<CameraProduct, 'id' | 'displayRef'>) => p.displayRef ?? p.id;
 
 export const CATEGORY_LABEL: Record<CameraProduct['category'], string> = {
   ip: 'Cámara IP',

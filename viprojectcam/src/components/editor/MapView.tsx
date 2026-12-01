@@ -7,6 +7,7 @@ import {
   angleDiff, bearingDeg, dest, distM, fmtM, imagePxToLatLng, latLngToImagePx,
   metersPerPixelFromCalibration, overlayCorners, toPos,
 } from '../../lib/geo';
+import { refOf } from '../../data/catalog';
 import { focalForHfov, hfovAtFocal } from '../../lib/optics';
 import { mapRef } from '../../lib/mapRef';
 import { defaultCamera } from './placement';
@@ -595,7 +596,7 @@ function cameraMarkers(cs: CameraState, selected: boolean, editable: boolean, to
       key: `cam:${cam.id}`,
       at: cam.position,
       draggable: canMove,
-      html: `<div class="cam-marker ${product.category} ${selected ? 'selected' : ''}">${n}</div><div class="cam-label">${esc(cam.label)} · ${esc(product.id)}</div>`,
+      html: `<div class="cam-marker ${product.category} ${selected ? 'selected' : ''}">${n}</div><div class="cam-label">${esc(cam.label)} · ${esc(refOf(product))}</div>`,
       onClick: () => st.select({ kind: 'camera', id: cam.id }),
       onDrag: (p) => st.updateCamera(cam.id, { position: p }),
     },
