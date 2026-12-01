@@ -2,6 +2,8 @@ import { useState } from 'react';
 import type { BaseLayer } from '../../types';
 import { useStore, useCurrentUser, useOpenProject, canEdit } from '../../store/store';
 import Logo from '../Logo';
+import { SERVER_MODE } from '../../api';
+import { FeedbackButton } from '../Feedback';
 import UserMenu from '../UserMenu';
 import ShareModal from '../ShareModal';
 import CatalogPanel from './CatalogPanel';
@@ -24,6 +26,8 @@ export default function Editor() {
   const { openProject, updateProject, setView } = useStore.getState();
   const [sharing, setSharing] = useState(false);
   const readOnly = !canEdit(project, user);
+  const saveState = useStore((s) => s.saveState);
+  const saveLabel = !SERVER_MODE ? 'guardado automáticamente' : saveState === 'guardando' ? 'guardando…' : saveState === 'error' ? '⚠ sin guardar' : 'guardado en el servidor';
   const floor = project.floors[0];
   const budgetCount = budgetLines(project).filter((l) => l.category === 'Cámaras').length;
 
@@ -40,7 +44,7 @@ export default function Editor() {
             onChange={(e) => updateProject(project.id, { name: e.target.value })}
           />
           <div className="truncate text-xs text-slate-300">
-            {project.client ? `${project.client} · ` : ''}{project.address ?? (project.base === 'plano' ? 'Solo plano' : 'Sin dirección')} · guardado automáticamente
+            {project.client ? `${project.client} · ` : ''}{project.address ?? (project.base === 'plano' ? 'Solo plano' : 'Sin dirección')} · {saveLabel}
             {readOnly && <span className="ml-2 rounded bg-amber-400 px-1.5 text-[10px] font-bold text-navy">SOLO LECTURA</span>}
           </div>
         </div>
@@ -60,6 +64,7 @@ export default function Editor() {
         <button className="btn-dark" onClick={() => setView('presupuesto')}>
           Presupuesto <span className="rounded-full bg-orange-500 px-1.5 text-xs text-navy">{budgetCount}</span>
         </button>
+        <FeedbackButton />
         <ExportMenu project={project} />
         <UserMenu />
       </header>

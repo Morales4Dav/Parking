@@ -19,6 +19,17 @@ npm run build:single   # un único HTML autocontenido en dist-single/ (se abre c
 
 El HTML único incluye el catálogo local si existe: **no publicarlo** (lleva datos internos).
 
+### Con servidor: usuarios reales y feedback
+
+`npm run build:server` compila la app para el servidor (`server/`, Node.js ≥ 22.13 sin dependencias):
+registro con email corporativo, proyectos guardados y compartidos en el servidor, botón **Feedback**
+(errores y mejoras, con captura del mapa) y **Administración** (usuarios, equipos, comentarios).
+El catálogo lo sirve la API solo con sesión iniciada. Instalación: [`server/README.md`](server/README.md).
+
+```bash
+bash scripts/package_server.sh     # genera viprojectcam-servidor.tar.gz para instalar
+```
+
 Sin backend: los datos se guardan en IndexedDB del navegador. Se pueden exportar/importar proyectos en JSON.
 
 ### Catálogo real (local, fuera de git)
@@ -58,7 +69,8 @@ Las fichas verificadas de `specs-verified.json` siempre mandan.
 | Plano PNG/JPG/PDF (1.ª página) sobre mapa o suelto; mover, rotar, opacidad, bloquear; calibración por cota | ✅ |
 | Presupuesto (solo cámaras, sin precios), unidades editables → Excel | ✅ |
 | Informe PDF A4 apaisado: plano general + resumen + una página por cámara con su recorte | ✅ |
-| Usuarios simulados, roles, compartir con usuario/equipo (ver/editar), solo lectura | ✅ |
+| Usuarios: simulados en el HTML local; reales en el servidor (registro, roles, equipos, compartir ver/editar) | ✅ |
+| Feedback de usuarios (error / mejora, con captura y contexto) y su gestión por el administrador | ✅ (servidor) |
 | Analíticas: el proyecto elige la de térmicas y visibles (Davantis Daview…), cada cámara puede cambiarla; alcance en banda morada | ✅ (faltan fichas) |
 | Asistentes perímetro/LPR, 3D, DWG/DXF, precios, multiplanta, cableado, grabación | Fase 2 |
 

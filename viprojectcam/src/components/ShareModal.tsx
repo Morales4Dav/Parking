@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { SERVER_MODE } from '../api';
+import { loadDirectory } from '../sync';
 import type { Project, Share } from '../types';
 import { TEAMS, USERS, ROLE_LABEL, initials } from '../data/users';
 import { useStore, useCurrentUser } from '../store/store';
@@ -10,6 +12,9 @@ export default function ShareModal({ project, onClose }: { project: Project; onC
   const owner = USERS.find((u) => u.id === project.ownerId);
   const [target, setTarget] = useState('');
   const [perm, setPerm] = useState<Share['permission']>('ver');
+  // En el servidor: refrescar el directorio para ver a quien se haya registrado después
+  const [, setTick] = useState(0);
+  useEffect(() => { if (SERVER_MODE) loadDirectory().then(() => setTick((t) => t + 1)).catch(() => {}); }, []);
 
   const setShares = (shares: Share[]) => update(project.id, { shares });
   const add = () => {

@@ -4,6 +4,7 @@ import { BUDGET_CATEGORIES, budgetLines } from '../lib/budget';
 import { exportBudgetXlsx } from '../lib/excel';
 import Logo from './Logo';
 import UserMenu from './UserMenu';
+import { FeedbackButton } from './Feedback';
 
 export default function Budget() {
   const project = useOpenProject()!;
@@ -30,6 +31,7 @@ export default function Budget() {
           <button className="btn-dark" onClick={() => exportBudgetXlsx(project)}>Descargar Excel</button>
           <button className="btn-primary" onClick={() => { setView('editor'); showToast('El informe PDF se genera desde Exportar en el editor'); }}>Informe PDF</button>
         </div>
+        <FeedbackButton />
         <UserMenu />
       </header>
       <main className="mx-auto w-full max-w-6xl flex-1 overflow-auto p-8">

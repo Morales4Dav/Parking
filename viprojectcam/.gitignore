@@ -8,3 +8,7 @@ dist
 CATALOG*.xlsx
 __pycache__/
 dist-single
+
+# Servidor: datos y paquetes
+server/data/
+*.tar.gz

@@ -3,6 +3,8 @@ import { persist, type PersistStorage, type StorageValue } from 'zustand/middlew
 import { del, get, set } from 'idb-keyval';
 import type { BaseKind, Floor, Markup, PlacedCamera, PlanOverlay, Project, ProjectType, User, Wall } from '../types';
 import { USERS } from '../data/users';
+import { SERVER_MODE } from '../api';
+import type { ServerUser } from '../sync';
 import { dest } from '../lib/geo';
 
 /**
@@ -35,7 +37,7 @@ export const uid = (p = 'id') => `${p}-${Math.random().toString(36).slice(2, 9)}
 
 export type Tool = 'select' | 'muro' | 'regla' | 'muneco' | 'texto' | 'calibrar';
 export type Selection = { kind: 'camera' | 'wall' | 'overlay' | 'markup'; id: string } | null;
-export type View = 'proyectos' | 'editor' | 'presupuesto';
+export type View = 'proyectos' | 'editor' | 'presupuesto' | 'admin' | 'feedback';
 
 export interface Layers {
   dori: boolean;
@@ -52,6 +54,9 @@ interface State {
   projects: Project[];
   openProjectId: string | null;
   view: View;
+  /** Modo servidor: usuario con sesión iniciada y estado del guardado. */
+  serverUser?: ServerUser;
+  saveState: 'guardado' | 'guardando' | 'error' | null;
   selection: Selection;
   tool: Tool;
   layers: Layers;
@@ -113,6 +118,7 @@ export const useStore = create<State>()(
         tool: 'select',
         layers: { dori: true, ir: true, ciega: true, sombras: true, analitica: true, cableado: false, etiquetas: true },
         toast: null,
+        saveState: null,
 
         login: (userId) => setS({ currentUserId: userId, view: 'proyectos', openProjectId: null }),
         setView: (view) => setS({ view }),
@@ -227,9 +233,10 @@ export const useStore = create<State>()(
       };
     },
     {
-      name: 'viprojectcam',
       storage: idbStorage as PersistStorage<Partial<State>>,
-      partialize: (s) => ({ currentUserId: s.currentUserId, projects: s.projects, layers: s.layers }),
+      // En modo servidor los proyectos y la sesión viven en el servidor: en el navegador solo las capas.
+      name: SERVER_MODE ? 'viprojectcam-server' : 'viprojectcam',
+      partialize: (s) => (SERVER_MODE ? { layers: s.layers } : { currentUserId: s.currentUserId, projects: s.projects, layers: s.layers }),
     },
   ),
 );

@@ -2,14 +2,17 @@ import type { CameraProduct, PlacedCamera } from '../types';
 import { genericProduct } from '../lib/generic';
 import seed from './specs-verified.json';
 
+import embedded from 'virtual:embedded-catalog';
+
 /**
- * Catálogo real generado con scripts/import_catalog.py (src/data/catalog.local.json, fuera de git).
- * Si no existe, se usa el catálogo de prueba con fichas verificadas.
+ * Catálogo:
+ * - modo local (HTML único / desarrollo): catalog.local.json embebido si existe; si no, el de prueba.
+ * - modo servidor: se descarga de /api/catalog tras iniciar sesión (setCatalog); nunca va en el JS público.
  */
-const local = import.meta.glob<{ default: unknown[] }>('./catalog.local.json', { eager: true });
-const imported = Object.values(local)[0]?.default;
-export const CATALOG: CameraProduct[] = (imported ?? seed) as unknown as CameraProduct[];
-export const CATALOG_IS_LOCAL = !!imported;
+export let CATALOG: CameraProduct[] = (embedded ?? seed) as unknown as CameraProduct[];
+export function setCatalog(list: CameraProduct[]) {
+  CATALOG = list.length ? list : (seed as unknown as CameraProduct[]);
+}
 
 /** Marcas CCTV en el orden del árbol. Hikvision unifica Value, Pro y Solutions. */
 export const BRANDS: { name: string; note?: string; pending?: boolean }[] = [
@@ -62,4 +65,4 @@ export const FORM_LABEL: Record<CameraProduct['form'], string> = {
 };
 
 /** Versión visible en la app: fecha de generación y nº de cámaras (para no confundir descargas antiguas). */
-export const BUILD_LABEL = `Versión ${typeof __BUILD__ === 'string' ? __BUILD__ : 'desarrollo'} · ${CATALOG.length.toLocaleString('es-ES')} cámaras`;
+export const buildLabel = () => `Versión ${typeof __BUILD__ === 'string' ? __BUILD__ : 'desarrollo'} · ${CATALOG.length.toLocaleString('es-ES')} cámaras`;

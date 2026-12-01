@@ -1,0 +1,22 @@
+# Servicio systemd: copiar a /etc/systemd/system/viprojectcam.service
+[Unit]
+Description=Viprojectcam
+After=network.target
+
+[Service]
+Type=simple
+User=viprojectcam
+WorkingDirectory=/opt/viprojectcam
+ExecStart=/usr/bin/node --no-warnings server/server.mjs
+Restart=on-failure
+Environment=PORT=8080
+Environment=DATA_DIR=/opt/viprojectcam/data
+Environment=STATIC_DIR=/opt/viprojectcam/dist
+# Emails con permiso de administrador (separados por comas)
+Environment=ADMIN_EMAILS=tu.email@visiotechsecurity.com
+Environment=ALLOWED_EMAIL_DOMAINS=visiotechsecurity.com,visiotech.es,visiotech.com
+# Pon 1 cuando se sirva por HTTPS
+Environment=COOKIE_SECURE=0
+
+[Install]
+WantedBy=multi-user.target
