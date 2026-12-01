@@ -32,6 +32,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parent.parent
 OUT_JSON = ROOT / "src" / "data" / "catalog.local.json"
 VERIFIED_JSON = ROOT / "src" / "data" / "specs-verified.json"
+NVR_JSON = ROOT / "src" / "data" / "nvr.local.json"
 REPORT_MD = ROOT / "docs" / "catalog-import-report.local.md"
 
 COLS = ["Visiotech model", "Supplier model", "Category", "Supplier", "odoo status", "WEB"]
@@ -44,6 +45,7 @@ BRAND_PREFIXES: list[tuple[str, str, str, str | None]] = [
     ("DS-", r"HIKVISION", "Hikvision", None),
     ("AE-", r"HIKVISION", "Hikvision", None),
     ("IPC-", r"HIKVISION-HILOOK", "HiLook", None),
+    ("NVR", r"HIKVISION-HILOOK", "HiLook", None),
     ("EP-", r"LONGSE", "EasyP", None),
     ("SF-", r"TVT|SAFIRE|LONGSE", "Safire Smart", None),
     ("UV-", r"UNIVIEW", "Uniview", None),
@@ -235,7 +237,7 @@ def clean(s) -> str:
     return re.sub(r"\s+", " ", str(s)).strip() if isinstance(s, str) else ""
 
 
-def main(path: str, fichas: str | None = None, plantilla: str | None = None):
+def main(path: str, fichas: str | None = None, plantilla: str | None = None, nvr_excel: str | None = None):
     df = pd.read_excel(path, sheet_name="Catalog", usecols=COLS, dtype=str)
     total = len(df)
     df = df.fillna("")
@@ -342,6 +344,14 @@ def main(path: str, fichas: str | None = None, plantilla: str | None = None):
         print(f"Libro de fichas y cálculos → {plantilla} ({nc} cámaras, {nt} térmicas)")
     OUT_JSON.write_text(json.dumps(out, ensure_ascii=False, indent=0) + "\n", encoding="utf-8")
 
+    from nvr_list import collect_nvrs, write_nvr_excel
+    nvrs = collect_nvrs(df, brand_of, clean, DEAD_STATUS)
+    NVR_JSON.write_text(json.dumps(nvrs, ensure_ascii=False, indent=0) + "\n", encoding="utf-8")
+    print(f"{len(nvrs)} grabadores (NVR) → {NVR_JSON.relative_to(ROOT)}")
+    if nvr_excel:
+        write_nvr_excel(nvrs, nvr_excel)
+        print(f"Listado de NVR → {nvr_excel}")
+
     by_brand = Counter(p["brand"] for p in out)
     by_cat = Counter(p["category"] for p in out)
     pending_n = sum(1 for p in out if p.get("specsPending"))
@@ -389,5 +399,6 @@ if __name__ == "__main__":
     ap.add_argument("catalog")
     ap.add_argument("--fichas")
     ap.add_argument("--plantilla")
+    ap.add_argument("--nvr-excel", help="crea un Excel con el listado de grabadores (NVR)")
     a = ap.parse_args()
-    main(a.catalog, a.fichas, a.plantilla)
+    main(a.catalog, a.fichas, a.plantilla, a.nvr_excel)

@@ -35,7 +35,7 @@ python3 scripts/import_catalog.py /ruta/CATALOG.xlsx --fichas fichas_y_calculos.
 `distancia = focal · pxH / (anchoSensor · umbral)`. Con la DS-2CD2143G2-I 4 mm (2688 px × 2,0 µm) da exactamente su ficha
 (80 / 32 / 16 / 8 m). En gran angular la ficha puede diferir (2,8 mm: 56 m calculado frente a 67 m de ficha), por eso la ficha manda.
 
-Genera `src/data/catalog.local.json` y `docs/catalog-import-report.local.md` (ignorados por git). Solo lee
+Genera `src/data/catalog.local.json`, `src/data/nvr.local.json` y `docs/catalog-import-report.local.md` (ignorados por git). Con `--nvr-excel listado_nvr.xlsx` saca también el listado de grabadores en Excel. Solo lee
 referencia, ref. fabricante, descripción, proveedor, estado y WEB; nunca costes, márgenes ni precios.
 Sin ese fichero la app usa el catálogo de prueba (`src/data/specs-verified.json`).
 
@@ -61,6 +61,12 @@ Las fichas verificadas de `specs-verified.json` siempre mandan.
 | Usuarios simulados, roles, compartir con usuario/equipo (ver/editar), solo lectura | ✅ |
 | Analíticas: el proyecto elige la de térmicas y visibles (Davantis Daview…), cada cámara puede cambiarla; alcance en banda morada | ✅ (faltan fichas) |
 | Asistentes perímetro/LPR, 3D, DWG/DXF, precios, multiplanta, cableado, grabación | Fase 2 |
+
+### Versión 2 (pendiente)
+
+- Presupuesto: por cada cámara, cómo va instalada (pared, poste, techo, esquina) y **soportes recomendados** compatibles.
+- Presupuesto: grabador sugerido a partir del listado de NVR (`src/data/nvr.local.json`: canales, discos, PoE, resolución máx.).
+- Distancias de las analíticas (Davantis Daview, Xtralis, Videologic) cuando lleguen sus fichas.
 
 ## Estructura
 
