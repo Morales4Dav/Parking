@@ -27,6 +27,12 @@ export interface AnalyticsProduct {
   conditions?: string;
   /** Nota sobre los datos (supuestos confirmados con Visiotech, etc.). */
   note?: string;
+  /**
+   * Cómo se presupuesta (referencias de la web de Visiotech):
+   * - porCanal: una licencia por cámara.
+   * - servidor: equipos con licencias incluidas; se eligen los mínimos que cubran los canales.
+   */
+  licencia?: { porCanal?: { ref: string; desc: string }; servidor?: { ref: string; canales: number; desc: string }[] };
 }
 
 const r = (lensMm: number, res: string, pitchUm: number, personM: number, blindM?: number, vehicleM?: number): AnalyticsRow => {
@@ -37,6 +43,7 @@ const r = (lensMm: number, res: string, pitchUm: number, personM: number, blindM
 export const ANALYTICS: AnalyticsProduct[] = [
   {
     id: 'davantis-daview-s', vendor: 'Davantis', product: 'DaView S', kind: 'termica', conditions: 'cámara a 4 m',
+    licencia: { porCanal: { ref: 'DAVANTIS-LC-S', desc: 'Licencia Davantis Daview S · 1 canal de vídeo' } },
     rows: [
       r(7, '384x288', 12, 70, 7), r(9, '640x480', 17, 65, 3), r(10, '640x480', 17, 70, 3), r(10, '384x288', 12, 100, 11),
       r(13, '400x300', 17, 100, 8), r(13, '640x480', 17, 110, 5), r(15, '640x512', 17, 120, 7), r(15, '384x288', 12, 155, 17),
@@ -47,6 +54,7 @@ export const ANALYTICS: AnalyticsProduct[] = [
   },
   {
     id: 'davantis-daview-lr', vendor: 'Davantis', product: 'DaView LR', kind: 'termica', conditions: 'cámara a 4 m',
+    licencia: { porCanal: { ref: 'DAVANTIS-LC-LR', desc: 'Licencia Davantis Daview LR · 1 canal de vídeo' } },
     rows: [
       r(17, '384x288', 12, 220, 19), r(19, '400x300', 17, 180, 15), r(19, '640x480', 17, 185, 9), r(25, '640x512', 17, 230, 11),
       r(25, '384x288', 12, 300, 29), r(35, '640x512', 17, 300, 15), r(35, '384x288', 12, 390, 39), r(50, '640x512', 17, 395, 23),
@@ -55,6 +63,14 @@ export const ANALYTICS: AnalyticsProduct[] = [
   },
   {
     id: 'videologic-vl-nano', vendor: 'Videologic', product: 'VL-NANO', kind: 'termica',
+    licencia: {
+      servidor: [
+        { ref: 'VA-VLN-IA08', canales: 8, desc: 'Servidor Videologic VLN-IA08 · 8 licencias IA incluidas' },
+        { ref: 'VA-VLN-IA06', canales: 6, desc: 'Servidor Videologic VLN-IA06 · 6 licencias IA incluidas' },
+        { ref: 'VA-VLN-IA04', canales: 4, desc: 'Servidor Videologic VLN-IA04 · 4 licencias IA incluidas' },
+        { ref: 'VA-VLN-IA02', canales: 2, desc: 'Servidor Videologic VLN-IA02 · 2 licencias IA incluidas' },
+      ],
+    },
     note: 'Medida con térmica 384 × 288 de 12 µm (confirmado por Visiotech).',
     rows: [
       r(7, '384x288', 12, 75, 5, 95), r(13, '384x288', 12, 150, 9, 200), r(19, '384x288', 12, 190, 12, 265),

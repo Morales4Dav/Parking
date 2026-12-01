@@ -176,9 +176,34 @@ def extract(specs: dict[str, str], thermal: bool) -> dict:
     return {k: v for k, v in o.items() if v not in (None, "")}
 
 
+EXPLICIT_MM = re.compile(r"\d+(?:[.,]\d+)?\s*(?:-\s*\d+(?:[.,]\d+)?)?\s*mm", re.I)
+CODE = re.compile(r"[-/(]\d{4,5}(?=$|[-/)])")
+
+
 def lens_conflict(product: dict | None, vals: dict) -> str | None:
-    """La focal escrita en la referencia manda sobre la web si se contradicen (se avisa)."""
-    if not product or product.get("sources", {}).get("lens") != "ficha":
+    """La focal escrita en la referencia manda sobre la web si se contradicen (se avisa).
+    Regla Visiotech: cámara de lente fija sin focal en la referencia → 2,8 mm (salvo fisheye)."""
+    if not product:
+        return None
+    ref = product.get("id", "")
+    lens = product.get("lens", {})
+    a = vals.get("fmin") or vals.get("tf")
+    if (
+        a is not None
+        and re.match(r"(SF|EP|XS|AJ|IPC)-", ref, re.I)  # marcas con nomenclatura Visiotech
+        and product.get("category") not in ("termica", "ptz")
+        and product.get("form") not in ("fisheye", "ptz", "otra")
+        and not re.search(r"pinhole|panovu|180|360|fisheye|tandem|dual|wide", ref + " " + product.get("description", ""), re.I)
+        and lens.get("type") == "fija"
+        and not EXPLICIT_MM.search(ref)
+        and not CODE.search(ref)
+        and not re.search(r"(^|[^\d])386", ref)
+    ):
+        b = vals.get("fmax") or a
+        if b == a and abs(a - 2.8) > 0.15:
+            return f"lente: la web dice {a:g} mm; la referencia no lleva focal → 2,8 mm (regla Visiotech)"
+        return None
+    if product.get("sources", {}).get("lens") != "ficha":
         return None
     lens = product.get("lens", {})
     a = vals.get("fmin") or vals.get("tf")

@@ -143,6 +143,12 @@ def lens_code(model: str):
 
 def lens_of(model: str, desc: str, brand: str, supplier_model: str):
     """Regla de lentes Visiotech (sección 6.2 del brief)."""
+    # Uniview codifica la focal: AF28 → 2,8 mm · ADF40 → 4 mm (sin zoom)
+    if brand == "Uniview":
+        m = re.search(r"(?:^|-)A?D?F(\d)(\d)(?=[A-Z]*(?:-|$))", model.replace("UV-", ""), re.I)
+        if m and not re.search(r"\bZ\b|varifocal|motoriz", desc, re.I):
+            f = int(m.group(1)) + int(m.group(2)) / 10
+            return ("fija", f, f, "ficha")
     m = re.search(r"(\d+(?:[.,]\d+)?)\s*(?:-\s*(\d+(?:[.,]\d+)?))?\s*mm", model, re.I)
     if not m:
         code = lens_code(model)
