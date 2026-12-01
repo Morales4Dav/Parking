@@ -4,6 +4,19 @@ import { BRANDS, CATALOG, CATEGORY_LABEL, FORM_LABEL, brandOf, refOf } from '../
 import { useStore } from '../../store/store';
 import { CATEGORIES_FOR, TYPE_LABEL } from '../ProjectTypes';
 import { mapRef } from '../../lib/mapRef';
+import CameraIcon, { FORM_NAME } from '../CameraIcon';
+
+/** Filtro de resolución (MP nominales; las térmicas por resolución térmica). */
+const MP_BUCKETS: Record<string, (p: CameraProduct) => boolean> = {
+  '2 MP': (p) => p.category !== 'termica' && p.resolution.mp <= 2.5,
+  '3-4 MP': (p) => p.category !== 'termica' && p.resolution.mp > 2.5 && p.resolution.mp <= 4.5,
+  '5-6 MP': (p) => p.category !== 'termica' && p.resolution.mp > 4.5 && p.resolution.mp <= 7,
+  '8 MP (4K)': (p) => p.category !== 'termica' && p.resolution.mp > 7 && p.resolution.mp <= 9,
+  '12 MP o más': (p) => p.category !== 'termica' && p.resolution.mp > 9,
+  'Térmica 256 o menos': (p) => !!p.thermal && p.thermal.w <= 256,
+  'Térmica 384/400': (p) => !!p.thermal && p.thermal.w > 256 && p.thermal.w <= 400,
+  'Térmica 640 o más': (p) => !!p.thermal && p.thermal.w >= 640,
+};
 import { defaultCamera } from './placement';
 
 const CHIPS: { id: Category; label: string }[] = [
@@ -26,6 +39,11 @@ export default function CatalogPanel({ project, readOnly }: { project: Project; 
   const [q, setQ] = useState('');
   const [cats, setCats] = useState<Category[]>([]);
   const [lensF, setLensF] = useState<'all' | 'fija' | 'vari'>('all');
+  const [mpF, setMpF] = useState<string>('');
+  const [irF, setIrF] = useState<number>(0);
+  const [formF, setFormF] = useState<CameraProduct['form'] | ''>('');
+  const nFilters = (cats.length ? 1 : 0) + (lensF !== 'all' ? 1 : 0) + (mpF ? 1 : 0) + (irF ? 1 : 0) + (formF ? 1 : 0);
+  const clearFilters = () => { setCats([]); setLensF('all'); setMpF(''); setIrF(0); setFormF(''); };
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [limit, setLimit] = useState<Record<string, number>>({});
   const PAGE = 40;
@@ -37,8 +55,11 @@ export default function CatalogPanel({ project, readOnly }: { project: Project; 
     return CATALOG.filter((p) => allowed.includes(p.category))
       .filter((p) => !cats.length || cats.includes(p.category))
       .filter((p) => lensF === 'all' || (lensF === 'fija' ? p.lens.maxMm === p.lens.minMm : p.lens.maxMm > p.lens.minMm))
+      .filter((p) => !mpF || MP_BUCKETS[mpF](p))
+      .filter((p) => !irF || (p.irM ?? 0) >= irF)
+      .filter((p) => !formF || p.form === formF)
       .filter((p) => !qq || `${p.id} ${p.manufacturerRef ?? ''} ${p.brand} ${p.family ?? ''} ${p.description ?? ''}`.toLowerCase().includes(qq));
-  }, [q, cats, lensF, allowed]);
+  }, [q, cats, lensF, mpF, irF, formF, allowed]);
 
   const place = (p: CameraProduct) => placeId(p.id);
   const placeId = (id: string) => {
@@ -76,6 +97,27 @@ export default function CatalogPanel({ project, readOnly }: { project: Project; 
               {l === 'all' ? 'Toda lente' : l === 'fija' ? 'Fija' : 'Varifocal'}
             </button>
           ))}
+        </div>
+        <div className="mt-2 grid grid-cols-2 gap-1.5">
+          <select aria-label="Resolución" className="rounded-lg border border-slate-300 px-2 py-1 text-xs" value={mpF} onChange={(e) => setMpF(e.target.value)}>
+            <option value="">Toda resolución</option>
+            {Object.keys(MP_BUCKETS).map((k) => <option key={k} value={k}>{k}</option>)}
+          </select>
+          <select aria-label="Alcance IR" className="rounded-lg border border-slate-300 px-2 py-1 text-xs" value={irF} onChange={(e) => setIrF(Number(e.target.value))}>
+            <option value={0}>Cualquier IR</option>
+            {[20, 30, 40, 50, 60, 80, 100, 150, 200].map((v) => <option key={v} value={v}>IR ≥ {v} m</option>)}
+          </select>
+        </div>
+        <div className="mt-2 flex flex-wrap gap-1">
+          {(['bullet', 'domo', 'turret', 'ptz', 'fisheye'] as const).map((f) => (
+            <button key={f} title={FORM_NAME[f]} className={`${formF === f ? 'chip-on' : 'chip'} flex items-center gap-1 !px-2`} onClick={() => setFormF(formF === f ? '' : f)}>
+              <CameraIcon form={f} size={14} /> {FORM_NAME[f]}
+            </button>
+          ))}
+        </div>
+        <div className="mt-2 flex items-center justify-between text-[11px] text-slate-500">
+          <span>{filtered.length.toLocaleString('es-ES')} cámaras</span>
+          {nFilters > 0 && <button className="font-semibold text-blue-700" onClick={clearFilters}>Quitar filtros ({nFilters})</button>}
         </div>
       </div>
       <div className="flex-1 overflow-y-auto p-3">
@@ -123,6 +165,7 @@ export default function CatalogPanel({ project, readOnly }: { project: Project; 
                       onDragStart={(e) => { e.dataTransfer.setData('text/x-product', p.id); e.dataTransfer.effectAllowed = 'copy'; }}
                       className={`group flex items-center gap-2 rounded-xl border p-2.5 ${onMap.has(p.id) ? 'border-blue-600 bg-blue-50/40' : 'hover:border-slate-300'} ${readOnly ? '' : 'cursor-grab'}`}
                     >
+                      <CameraIcon form={p.form} size={22} className="shrink-0 text-slate-500" />
                       <div className="min-w-0 flex-1">
                         <div className="truncate text-sm font-semibold" title={p.id}>{refOf(p)}</div>
                         <div className="truncate text-[11px] font-medium text-slate-600">{p.brand}</div>

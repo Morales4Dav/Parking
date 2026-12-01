@@ -21,12 +21,15 @@ body { @apply bg-slate-100 text-slate-900 antialiased; font-family: Inter, syste
 }
 
 /* Marcadores del mapa */
-.cam-marker { width: 30px; height: 30px; border-radius: 9999px; background: #0b1633; color: #fff; font: 600 12px Inter, sans-serif;
+.cam-num { position: absolute; left: -7px; top: -7px; min-width: 16px; height: 16px; padding: 0 3px; border-radius: 9999px; background: #f97316; color: #0b1633;
+  font: 700 10px/16px Inter, sans-serif; text-align: center; border: 1.5px solid #fff; pointer-events: none; }
+.cam-marker { width: 32px; height: 32px; border-radius: 9999px; background: #0b1633; color: #fff; font: 600 12px Inter, sans-serif;
   display: flex; align-items: center; justify-content: center; border: 3px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.4); cursor: grab; }
 .cam-marker.selected { outline: 3px solid #1d4ed8; outline-offset: 2px; }
 .cam-marker.termica { background: #7c3aed; }
 .cam-marker.lpr { background: #0369a1; }
-.cam-label { position: absolute; left: 34px; top: 4px; white-space: nowrap; background: #fff; color: #0b1633; border-radius: 6px; padding: 1px 6px;
+.cam-marker.ptz { background: #0f766e; }
+.cam-label { position: absolute; left: 36px; top: 4px; white-space: nowrap; background: #fff; color: #0b1633; border-radius: 6px; padding: 1px 6px;
   font-size: 11px; font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.3); pointer-events: none; }
 .handle { width: 14px; height: 14px; border-radius: 9999px; background: #fff; border: 3px solid #1d4ed8; cursor: grab; box-shadow: 0 1px 3px rgba(0,0,0,.4); }
 .handle.square { border-radius: 2px; }

@@ -40,7 +40,7 @@ export default function NewProjectModal({ onClose }: { onClose: () => void }) {
         </div>
 
         <div className="section-title mt-6 mb-2">1 · Tipo de proyecto</div>
-        <div className="grid grid-cols-4 gap-3">
+        <div className="grid grid-cols-3 gap-3">
           {PROJECT_TYPES.map((t) => (
             <button
               key={t.id}

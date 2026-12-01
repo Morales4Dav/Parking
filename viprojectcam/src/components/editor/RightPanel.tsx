@@ -8,6 +8,8 @@ import { mapRef } from '../../lib/mapRef';
 import { fmtM, distM } from '../../lib/geo';
 import { rulerLength } from '../../lib/scene';
 import CameraPanel from './CameraPanel';
+import { layoutImported, readCamerasXlsx } from '../../lib/excel';
+import { defaultCamera } from './placement';
 import { ANALYTICS, analyticsById, analyticsLabel } from '../../data/analytics';
 import { supportsAnalytics } from '../../lib/analytics';
 import { Section, Slider } from './ui';
@@ -108,6 +110,24 @@ function OverlayPanel({ overlayId, floor, project, readOnly }: { overlayId: stri
 
 function ProjectPanel({ project, floor, readOnly }: { project: Project; floor: Floor; readOnly: boolean }) {
   const { updateProject, addOverlay, select, showToast } = useStore.getState();
+  const xlsRef = useRef<HTMLInputElement>(null);
+  const [missing, setMissing] = useState<string[]>([]);
+  const importCams = async (f: File) => {
+    const m = mapRef.current;
+    if (!m) return;
+    try {
+      const rows = await readCamerasXlsx(f);
+      const c = m.getCenter();
+      const cams = layoutImported(rows, { lat: c.lat, lng: c.lng }, (id, pos) => defaultCamera(id, pos, project, floor));
+      const s = useStore.getState();
+      cams.forEach((cam) => s.addCamera(cam));
+      const notFound = rows.filter((r) => !r.product).map((r) => r.ref);
+      setMissing(notFound);
+      showToast(`${cams.length} cámaras colocadas en el centro del mapa${notFound.length ? ` · ${notFound.length} referencias no encontradas` : ''}. Arrástralas a su sitio.`);
+    } catch (e) {
+      showToast(`No se ha podido leer el Excel: ${(e as Error).message}`);
+    }
+  };
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
 
@@ -134,13 +154,27 @@ function ProjectPanel({ project, floor, readOnly }: { project: Project; floor: F
         <label className="label">Cliente</label>
         <input className="input mb-3" value={project.client ?? ''} disabled={readOnly} onChange={(e) => updateProject(project.id, { client: e.target.value })} />
         <label className="label">Tipo (solo filtra catálogo y herramientas)</label>
-        <select className="input" value={project.type} disabled={readOnly} onChange={(e) => updateProject(project.id, { type: e.target.value as ProjectType })}>
+        <select className="input" value={project.type === 'cctv' ? 'generico' : project.type} disabled={readOnly} onChange={(e) => updateProject(project.id, { type: e.target.value as ProjectType })}>
           {PROJECT_TYPES.map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}
         </select>
       </Section>
 
-      <Section title={`Cámaras (${floor.devices.length})`}>
-        {floor.devices.length === 0 && <p className="text-sm text-slate-500">Arrastra una cámara del catálogo al mapa.</p>}
+      <Section
+        title={`Cámaras (${floor.devices.length})`}
+        right={!readOnly ? (
+          <>
+            <button className="text-xs font-semibold text-blue-700" onClick={() => xlsRef.current?.click()} title="Excel con columnas Producto | Cantidad">Importar Excel</button>
+            <input ref={xlsRef} type="file" hidden accept=".xlsx,.xls,.csv" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) importCams(f); }} />
+          </>
+        ) : undefined}
+      >
+        {missing.length > 0 && (
+          <div className="mb-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-900">
+            No encontradas en el catálogo: <b>{missing.join(', ')}</b>
+            <button className="ml-2 font-semibold underline" onClick={() => setMissing([])}>Cerrar</button>
+          </div>
+        )}
+        {floor.devices.length === 0 && <p className="text-sm text-slate-500">Arrastra una cámara del catálogo al mapa o importa un Excel (Producto | Cantidad).</p>}
         <ul className="space-y-1">
           {floor.devices.map((d) => {
             const p = productFor(d);
@@ -203,10 +237,11 @@ function AnalyticsProjectSection({ project, floor, readOnly }: { project: Projec
         <select
           className="input"
           disabled={readOnly}
-          value={analyticsById(project.analytics?.thermalId)?.id ?? ''}
+          value={project.analytics?.thermalId === 'camara' ? 'camara' : analyticsById(project.analytics?.thermalId)?.id ?? ''}
           onChange={(e) => updateProject(project.id, (p) => ({ analytics: { ...(p.analytics ?? {}), thermalId: e.target.value || undefined } }))}
         >
           <option value="">No llevan analítica</option>
+          <option value="camara">Analítica de la propia cámara (ficha)</option>
           {ANALYTICS.filter((a) => a.kind === 'termica').map((a) => <option key={a.id} value={a.id}>{analyticsLabel(a)}</option>)}
         </select>
       </label>

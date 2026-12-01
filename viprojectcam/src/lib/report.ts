@@ -23,7 +23,7 @@ interface Snapshot { url: string; w: number; h: number }
 async function captureMap(map: MlMap, project: Project, bounds: [[number, number], [number, number]], focusId: string | null): Promise<Snapshot> {
   const floor = project.floors[0];
   const scene = buildScene(floor, { dori: true, ir: true, ciega: true, sombras: true, analitica: true, focusId, project });
-  for (const k of ['bands', 'analytics', 'blind', 'shadows', 'outlines', 'clipped', 'analyticsEdge', 'ir', 'walls', 'rulers', 'rulerEnds', 'targets'] as const) {
+  for (const k of ['ptzRing', 'bands', 'analytics', 'blind', 'shadows', 'outlines', 'clipped', 'analyticsEdge', 'ir', 'walls', 'rulers', 'rulerEnds', 'targets'] as const) {
     (map.getSource(k) as GeoJSONSource).setData(scene[k]);
   }
   map.fitBounds(bounds, { padding: 60, animate: false, maxZoom: 20.5 });

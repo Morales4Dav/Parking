@@ -167,8 +167,15 @@ def lens_of(model: str, desc: str, brand: str, supplier_model: str):
 
 
 def ir_of(desc: str):
-    m = re.search(r"\b(?:IR|DL|laser|láser|SL)\s*(\d+)\s*m\b", desc, re.I)
-    return int(m.group(1)) if m else None
+    """Alcance de iluminación: IR, DL (luz dual), WL/SL (luz blanca), EXIR, láser.
+    «DL 100/40m» → 100 (IR / luz blanca: se toma el mayor). «30m IR» también vale."""
+    best = None
+    for m in re.finditer(r"\b(?:EXIR(?:\s*\d\.\d)?|IR|DL|WL|SL|laser|láser|smart\s*IR)\s*(?:up\s*to\s*)?(\d+)(?:\s*/\s*(\d+))?\s*m\b", desc, re.I):
+        v = max(int(m.group(1)), int(m.group(2) or 0))
+        best = max(best or 0, v)
+    for m in re.finditer(r"\b(\d+)\s*m\s*(?:IR|EXIR|DL|WL)\b", desc, re.I):
+        best = max(best or 0, int(m.group(1)))
+    return best
 
 
 def hfov_from(sensor_w_mm: float, f_mm: float):
@@ -248,6 +255,8 @@ def apply_fichas(products: dict[str, dict], path: str) -> int:
                 p["hfovDeg"] = {"atMin": hfov_from(t["w"] * t["pitchUm"] / 1000, fmin)}
             if t.get("pitchUm") and fmin:
                 t["johnson"] = johnson(fmin, t["pitchUm"])
+        if p.get("thermal") and (n.get("capm") or n.get("cavm")):
+            p["thermal"]["cameraAnalytics"] = {k: v for k, v in (("personM", n.get("capm")), ("vehicleM", n.get("cavm"))) if v}
         if p.get("thermal") and all(n.get(k) for k in ("jdp", "jdv", "jrp", "jrv", "jip", "jiv")):
             p["thermal"]["johnson"] = {"det": [n["jdp"], n["jdv"]], "rec": [n["jrp"], n["jrv"]], "ide": [n["jip"], n["jiv"]]}
             pending.discard("johnson de ficha")

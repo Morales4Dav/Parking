@@ -16,6 +16,8 @@ export interface CameraState {
   ppm: number;
   level: ReturnType<typeof doriLevelAt>;
   inFov: boolean;
+  /** Por qué no se ve el objetivo (si no se ve). */
+  outReason?: 'zona ciega' | 'fuera del ángulo' | 'más allá del alcance';
   /** Porcentaje de imagen con cielo: sobre suelo llano y teniendo en cuenta los muros más altos que la cámara. */
   sky: { flatPct: number; withWallsPct: number; blockedByWalls: boolean } | null;
   /** Radio del haz que se dibuja: el alcance máximo o el recorte elegido con el tirador. */
@@ -84,6 +86,7 @@ export function cameraState(cam: PlacedCamera, floor: Floor, project?: Pick<Proj
     ppm,
     level: inFov && !obstructed ? doriLevelAt(targetDistM, optics.dori) : null,
     inFov,
+    outReason: inFov ? undefined : off > optics.hfovDeg / 2 + 0.01 ? 'fuera del ángulo' : targetDistM < optics.blindM ? 'zona ciega' : 'más allá del alcance',
     sky: skyInImage(cam, optics, floor),
     analytics: analyticsRange(cam, product, optics, project),
     ...shownRange(cam, optics),
@@ -123,6 +126,7 @@ export function buildScene(floor: Floor, o: SceneOptions) {
   const targets: Feature[] = [];
   const analytics: Feature[] = [];
   const clipped: Feature[] = [];
+  const ptzRing: Feature[] = [];
   const analyticsEdge: Feature[] = [];
   const states: CameraState[] = [];
 
@@ -136,6 +140,12 @@ export function buildScene(floor: Floor, o: SceneOptions) {
     const reach = st.shownM;
     const b = cam.bearingDeg;
     const h = op.hfovDeg;
+
+    // PTZ: círculo de 360° con el alcance del IR (o, sin dato, la detección a zoom máximo) y el haz con el zoom actual
+    if (st.product.category === 'ptz' || st.product.form === 'ptz') {
+      const ringM = st.product.irM ?? op.dori.D;
+      ptzRing.push(poly(sectorRing(cam.position, 0, ringM, 0, 360, 96), { cam: cam.id, opacity: dim, radius: ringM }));
+    }
 
     if (o.dori) {
       const edges: [number, number, string][] = [
@@ -209,6 +219,7 @@ export function buildScene(floor: Floor, o: SceneOptions) {
     outlines: fc(outlines),
     analytics: fc(analytics),
     clipped: fc(clipped),
+    ptzRing: fc(ptzRing),
     analyticsEdge: fc(analyticsEdge),
     ir: fc(ir),
     shadows: fc(shadows),

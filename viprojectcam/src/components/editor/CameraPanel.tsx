@@ -13,6 +13,7 @@ import { Kpi, NumField, Section, Slider, SourceBadge } from './ui';
 import { THERMAL_RESOLUTIONS, VISIBLE_RESOLUTIONS, defaultGeneric, type GenericSpec } from '../../lib/generic';
 import { SENSOR_WIDTH_MM } from '../../lib/optics';
 import TargetSim from './TargetSim';
+import CameraIcon, { FORM_NAME } from '../CameraIcon';
 
 const n1 = (n: number) => n.toLocaleString('es-ES', { maximumFractionDigits: 1 });
 
@@ -28,12 +29,15 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
   const maxTarget = Math.ceil(Math.max(o.dori.D, 10) * 1.1);
   const isLpr = p.category === 'lpr';
 
+  const typeLabel = `${FORM_NAME[p.form]} · ${p.category === 'termica' ? 'térmica' : p.category === 'ptz' ? 'PTZ' : p.category === 'lpr' ? 'LPR' : 'IP'}`;
   return (
     <div>
       {/* Cabecera */}
       <div className="flex gap-3 border-b px-5 py-4">
-        <div className="grid h-14 w-14 shrink-0 place-items-center rounded-xl bg-slate-100 text-xs text-slate-400">foto</div>
-        <div className="min-w-0">
+        <div className="grid h-14 w-14 shrink-0 place-items-center rounded-xl bg-slate-100 text-navy" title={FORM_NAME[p.form]}>
+          <CameraIcon form={p.form} size={34} />
+        </div>
+        <div className="min-w-0 flex-1">
           <div className="text-xs font-bold uppercase tracking-wide text-slate-500">
             <span className="mr-1 rounded bg-navy px-1.5 py-0.5 text-white">{cam.label}</span>
             {p.brand} · {CATEGORY_LABEL[p.category]}
@@ -46,34 +50,30 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
               </button>
             )}
           </div>
-          {p.family && <div className="truncate text-xs text-slate-500">{p.family}</div>}
+          {!!p.specsPending?.length && (
+            <div className="mt-0.5 text-[11px] font-semibold text-amber-700" title={`Pendiente de ficha: ${p.specsPending.join(', ')}${p.description ? ` · «${p.description}»` : ''}`}>
+              Datos estimados · pendiente de ficha
+            </div>
+          )}
         </div>
       </div>
 
       {cam.generic && <GenericEditor g={cam.generic} readOnly={readOnly} onChange={(g) => up({ generic: g })} />}
-      {!!p.specsPending?.length && (
-        <div className="mx-5 mt-4 rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-xs text-amber-900">
-          <b>Datos técnicos estimados</b> a partir de la descripción del catálogo. Pendiente de ficha: {p.specsPending.join(', ')}.
-          {p.description && <div className="mt-1 text-amber-800">«{p.description}»</div>}
-        </div>
-      )}
-      {/* Datos */}
-      <div className="grid grid-cols-2 gap-2 border-b px-5 py-4">
-        <Kpi label="Resolución" value={cam.generic?.kind === 'termica' && p.thermal ? `Térmica ${p.thermal.w}×${p.thermal.h}` : `${p.resolution.mp} MP · ${p.resolution.w}×${p.resolution.h}`} />
-        <Kpi label="Sensor" value={p.category === 'termica' && p.thermal ? `${p.sensor} · ${p.thermal.w}×${p.thermal.h}` : `${p.sensor} CMOS`} />
-        <Kpi label="Lente" value={vari ? `${n1(o.focalMm)} mm (${p.lens.minMm}–${p.lens.maxMm})` : `${p.lens.minMm} mm fija`} extra={<SourceBadge s={o.lensSource} />} />
-        <Kpi label="Ángulo horizontal" value={`${n1(o.hfovDeg)}°`} extra={<SourceBadge s={o.hfovSource} />} />
-        <Kpi label="Alcance IR" value={p.irM ? `${p.irM} m` : '—'} />
-        <Kpi label="Tipo" value={`${vari ? 'Varifocal' : 'Fija'} · ${FORM_LABEL[p.form]}`} />
-      </div>
-      {vari && (
-        <div className="border-b px-5 py-3">
-          <Slider label="Focal" unit="mm" min={p.lens.minMm} max={p.lens.maxMm} step={0.1} value={o.focalMm} disabled={ro} onChange={(v) => up({ focalMm: v })} />
-          <p className="text-[11px] text-slate-500">También puedes abrir o cerrar el ángulo con los tiradores cuadrados del cono.</p>
-        </div>
-      )}
 
-      {/* Instalación */}
+      {/* 1 · Lo principal: resolución, lente, IR y tipo */}
+      <div className="grid grid-cols-2 gap-2 border-b px-5 py-4">
+        <Kpi label="Resolución" value={p.category === 'termica' && p.thermal ? `Térmica ${p.thermal.w}×${p.thermal.h}` : `${p.resolution.mp} MP · ${p.resolution.w}×${p.resolution.h}`} />
+        <Kpi label="Lente" value={vari ? `${n1(o.focalMm)} mm (${p.lens.minMm}–${p.lens.maxMm})` : `${p.lens.minMm} mm fija`} />
+        <Kpi label="Alcance IR" value={p.irM ? `${p.irM} m` : <span className="text-slate-400" title="La ficha no da el alcance IR">sin dato</span>} />
+        <Kpi label="Tipo de cámara" value={<span className="flex items-center gap-1.5"><CameraIcon form={p.form} size={16} />{typeLabel}</span>} />
+        {vari && (
+          <div className="col-span-2 pt-1">
+            <Slider label="Focal" unit="mm" min={p.lens.minMm} max={p.lens.maxMm} step={0.1} value={o.focalMm} disabled={ro} onChange={(v) => up({ focalMm: v })} />
+          </div>
+        )}
+      </div>
+
+      {/* 2 · Instalación */}
       <Section title="Instalación">
         <div className="grid grid-cols-2 gap-4">
           <Slider label="Altura" unit="m" min={1} max={15} step={0.1} value={cam.heightM} disabled={ro} onChange={(v) => up({ heightM: v })} />
@@ -82,27 +82,59 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
               <Slider label="Inclinación vertical" unit="°" min={0} max={90} step={0.5} value={Math.round(o.tiltDeg * 2) / 2} disabled={ro} onChange={(v) => up({ tiltDeg: v, tiltAuto: false })} />
               <label className="flex items-center gap-1.5 text-[11px] text-slate-600" title="Apunta la cámara para que el borde superior de la imagen llegue a la distancia de detección">
                 <input type="checkbox" disabled={ro} checked={o.tiltAuto} onChange={(e) => up(e.target.checked ? { tiltAuto: true } : { tiltAuto: false, tiltDeg: Math.round(o.tiltDeg) })} />
-                Automática (aprovecha la distancia de detección)
+                Automática
               </label>
             </div>
           ) : (
-            <div className="text-xs text-slate-500">PTZ: no se pide inclinación; se muestra el alcance a zoom mín. y máx.</div>
+            <div className="text-xs text-slate-500">PTZ: gira 360°. El círculo marca el alcance del IR y el haz, lo que ve con el zoom actual.</div>
           )}
         </div>
         <div className="mt-2 flex items-center gap-2 text-sm">
           <span className="text-slate-600">Orientación</span>
-          <input
-            type="number"
-            className="w-20 rounded border px-2 py-1 text-sm"
-            value={Math.round(cam.bearingDeg)}
-            disabled={ro}
-            onChange={(e) => up({ bearingDeg: normalizeBearing(parseFloat(e.target.value) || 0), targetBearingDeg: undefined })}
-          />
+          <NumField value={Math.round(cam.bearingDeg)} min={0} max={360} disabled={ro} decimals={0} onChange={(v) => v != null && up({ bearingDeg: normalizeBearing(v), targetBearingDeg: undefined })} />
           <span className="whitespace-nowrap">° · <b>{cardinal(cam.bearingDeg)}</b></span>
-          <span className="ml-auto text-right text-[11px] text-slate-500">{cam.position.lat.toFixed(6)}<br />{cam.position.lng.toFixed(6)}</span>
         </div>
+      </Section>
+
+      {/* 3 · Lo que ve la cámara */}
+      <Section
+        title={`Lo que ve a ${fmtM(cs.targetDistM)}`}
+        right={
+          cs.obstructed ? (
+            <span className="rounded bg-red-100 px-2 py-0.5 text-xs font-bold text-red-700">Obstruido</span>
+          ) : !cs.inFov ? (
+            <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-600">{cs.outReason === 'zona ciega' ? 'En la zona ciega' : cs.outReason === 'fuera del ángulo' ? 'Fuera del ángulo' : 'Más allá del alcance'}</span>
+          ) : (
+            <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">
+              {cs.level ? DORI_LABEL[cs.level] : 'Sin nivel DORI'} · {Math.round(cs.ppm)} px/m
+            </span>
+          )
+        }
+      >
+        <TargetSim ppm={cs.ppm} inIr={!!p.irM && cs.targetDistM <= p.irM} obstructed={cs.obstructed} outOfView={cs.inFov ? false : cs.outReason === 'zona ciega' ? 'En la zona ciega' : cs.outReason === 'fuera del ángulo' ? 'Fuera del ángulo' : 'Más allá del alcance'} />
+        <input
+          type="range"
+          className="mt-3 w-full accent-blue-700"
+          min={0.5}
+          max={maxTarget}
+          step={0.5}
+          value={Math.min(cs.targetDistM, maxTarget)}
+          disabled={readOnly}
+          onChange={(e) => up({ targetDistanceM: parseFloat(e.target.value) })}
+          aria-label="Distancia del objetivo"
+        />
+        <div className="flex justify-between text-[11px] text-slate-500"><span>0 m</span><span>Arrastra el muñeco en el mapa o aquí</span><span>{maxTarget} m</span></div>
+        <div className={`mt-2 rounded-lg p-2 text-xs ${platePixels(cs.ppm) >= 130 ? 'bg-emerald-50 text-emerald-900' : 'bg-sky-50 text-sky-900'}`}>
+          Matrícula: <b>{Math.round(platePixels(cs.ppm))} px</b> de ancho · {platePixels(cs.ppm) >= 130 ? 'suficiente para lectura automática (≥ 130 px)' : platePixels(cs.ppm) >= 70 ? 'legible a ojo, insuficiente para lectura automática' : 'no legible'}
+          {isLpr ? '. Asistente de carril y ángulos en fase 2.' : '.'}
+        </div>
+        <p className="mt-2 text-[11px] text-slate-500">Se dibuja con los píxeles que caen sobre la persona y la matrícula a esa distancia, aplicando el 70 % de detalle útil de una cámara real (factor de Kell). No incluye movimiento, lluvia ni contraluz, que en la realidad restan.</p>
+      </Section>
+
+      {/* 4 · Vista lateral y cielo */}
+      <Section title="Vista lateral">
         <div
-          className="mt-3 overflow-hidden rounded-lg border"
+          className="overflow-hidden rounded-lg border"
           dangerouslySetInnerHTML={{
             __html: sideViewSvg({
               heightM: cam.heightM, tiltDeg: o.tiltDeg, vfovDeg: o.vfovDeg, dori: o.dori, blindM: o.blindM, farM: o.farM,
@@ -133,7 +165,13 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
 
       {/* DORI / térmica */}
       {o.isThermal && p.thermal ? (
-        <Section title="Alcance térmico · Johnson" right={<SourceBadge s={p.specsPending?.includes('johnson de ficha') ? 'calculado' : 'ficha'} />}>
+        <Section title="Alcance térmico" right={<SourceBadge s={p.specsPending?.includes('johnson de ficha') ? 'calculado' : 'ficha'} />}>
+          <ul className="mb-3 space-y-1 text-sm">
+            <li className="flex justify-between"><span className="text-slate-600">Johnson (teórico, 1,5 px)</span><b>{p.thermal.johnson.det[0]} m</b></li>
+            <li className="flex justify-between"><span className="text-slate-600">Analítica de la propia cámara</span><b>{p.thermal.cameraAnalytics?.personM ? `${p.thermal.cameraAnalytics.personM} m` : <span className="font-normal text-slate-400">sin dato en ficha</span>}</b></li>
+            <li className="flex justify-between"><span className="text-slate-600">Analítica externa elegida</span><b>{cs.analytics && cs.analytics.method !== 'camara' ? fmtM(cs.analytics.rangeM, 0) : <span className="font-normal text-slate-400">—</span>}</b></li>
+          </ul>
+          <div className="mb-1 text-xs font-semibold text-slate-500">Johnson del fabricante (persona / vehículo)</div>
           <table className="w-full text-sm">
             <thead><tr className="text-left text-xs text-slate-500"><th></th><th>Persona</th><th>Vehículo</th></tr></thead>
             <tbody>
@@ -143,7 +181,7 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
             </tbody>
           </table>
           <div className="mt-3 rounded-lg bg-amber-50 p-2 text-xs text-amber-800">
-            Criterio Johnson del fabricante. <b>No prometer Johnson:</b> la distancia real de alarma es la de la analítica (abajo), varias veces menor.
+            <b>Johnson no es una distancia de alarma:</b> es cuándo la persona ocupa 1,5 px (un punto). Para comparar con Davantis o Videologic hay que usar la analítica de la propia cámara (dato de su ficha).
           </div>
           <div className="mt-2 flex justify-between text-sm"><span className="text-slate-600">Zona ciega (altura {n1(cam.heightM)} m)</span><b>{fmtM(o.blindM)}</b></div>
         </Section>
@@ -186,42 +224,19 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
         </Section>
       )}
 
+
       {/* Analítica */}
       <AnalyticsSection cs={cs} readOnly={readOnly} onChange={(a) => up({ analytics: a })} />
 
-      {/* Objetivo */}
-      <Section
-        title={`Objetivo a ${fmtM(cs.targetDistM)}`}
-        right={
-          cs.obstructed ? (
-            <span className="rounded bg-red-100 px-2 py-0.5 text-xs font-bold text-red-700">Obstruido</span>
-          ) : !cs.inFov ? (
-            <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-600">Fuera de campo</span>
-          ) : (
-            <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">
-              {cs.level ? DORI_LABEL[cs.level] : 'Sin nivel DORI'} · {Math.round(cs.ppm)} px/m
-            </span>
-          )
-        }
-      >
-        <TargetSim ppm={cs.ppm} inIr={!!p.irM && cs.targetDistM <= p.irM} obstructed={cs.obstructed} outOfView={!cs.inFov} />
-        <input
-          type="range"
-          className="mt-3 w-full accent-blue-700"
-          min={0.5}
-          max={maxTarget}
-          step={0.5}
-          value={Math.min(cs.targetDistM, maxTarget)}
-          disabled={readOnly}
-          onChange={(e) => up({ targetDistanceM: parseFloat(e.target.value) })}
-        />
-        <div className="flex justify-between text-[11px] text-slate-500"><span>0 m</span><span>Arrastra el muñeco en el mapa o aquí</span><span>{maxTarget} m</span></div>
-        {isLpr && (
-          <div className="mt-2 rounded-lg bg-sky-50 p-2 text-xs text-sky-900">
-            Matrícula: <b>{Math.round(platePixels(cs.ppm))} px</b> ({platePixels(cs.ppm) >= 130 ? 'válida ≥ 130 px' : 'insuficiente, < 130 px'}). Asistente de carril y ángulos en fase 2.
-          </div>
-        )}
-        <p className="mt-2 text-[11px] text-slate-500">Imagen ilustrativa: el desenfoque depende de los px/m calculados a esa distancia.</p>
+      {/* Más datos */}
+      <Section title="Más datos">
+        <div className="grid grid-cols-2 gap-2">
+          <Kpi label="Sensor" value={p.category === 'termica' && p.thermal ? `${p.thermal.pitchUm} µm · ${p.thermal.w}×${p.thermal.h}` : `${p.sensor} CMOS`} />
+          <Kpi label="Ángulo horizontal" value={`${n1(o.hfovDeg)}°`} extra={<SourceBadge s={o.hfovSource} />} />
+          <Kpi label="Ángulo vertical" value={`${n1(o.vfovDeg)}°`} />
+          <Kpi label="Coordenadas" value={<span className="text-xs">{cam.position.lat.toFixed(6)}, {cam.position.lng.toFixed(6)}</span>} />
+        </div>
+        {p.description && <p className="mt-2 text-[11px] text-slate-500">Catálogo: «{p.description}»</p>}
       </Section>
 
       {/* Notas y acciones */}
@@ -254,8 +269,9 @@ function AnalyticsSection({ cs, readOnly, onChange }: {
   const { cam, product: p, analytics: a } = cs;
   if (!supportsAnalytics(p)) return null; // de momento, analítica solo en térmicas
   const raw = cam.analytics?.choice ?? 'proyecto';
-  const choice = ['proyecto', 'ninguna', 'manual'].includes(raw) ? raw : analyticsById(raw)?.id ?? raw;
+  const choice = ['proyecto', 'ninguna', 'manual', 'camara'].includes(raw) ? raw : analyticsById(raw)?.id ?? raw;
   const projA = analyticsById(project?.analytics?.thermalId);
+  const projLabel = project?.analytics?.thermalId === 'camara' ? 'analítica de la cámara' : projA ? analyticsLabel(projA) : 'sin analítica';
   const compatible = compatibleAnalytics(p);
   const t = p.thermal!;
   return (
@@ -267,8 +283,9 @@ function AnalyticsSection({ cs, readOnly, onChange }: {
         value={choice}
         onChange={(e) => onChange(e.target.value === 'proyecto' ? undefined : { choice: e.target.value, manualRangeM: cam.analytics?.manualRangeM })}
       >
-        <option value="proyecto">Como el proyecto ({projA ? analyticsLabel(projA) : 'sin analítica'})</option>
+        <option value="proyecto">Como el proyecto ({projLabel})</option>
         <option value="ninguna">No, sin analítica</option>
+        <option value="camara">Analítica de la propia cámara{t.cameraAnalytics?.personM ? '' : ' (sin dato en ficha)'}</option>
         {compatible.map((x) => <option key={x.id} value={x.id}>{analyticsLabel(x)}</option>)}
         <option value="manual">Otra: alcance escrito a mano</option>
       </select>
@@ -302,6 +319,7 @@ function AnalyticsSection({ cs, readOnly, onChange }: {
             </p>
           )}
           {a.method === 'manual' && <p className="text-[11px] text-slate-500">Alcance escrito a mano por el usuario.</p>}
+          {a.method === 'camara' && <p className="text-[11px] text-slate-500">Distancia de la ficha del fabricante con la analítica integrada en la cámara.</p>}
         </div>
       )}
     </Section>

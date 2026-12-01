@@ -144,6 +144,8 @@ export interface CameraProduct {
     h: number;
     pitchUm: number;
     johnson: { det: [number, number]; rec: [number, number]; ide: [number, number] };
+    /** Distancias de detección con la analítica de la propia cámara (de su ficha), si se conocen. */
+    cameraAnalytics?: { personM?: number; vehicleM?: number };
   };
   ip?: string;
   sources: Partial<Record<'resolution' | 'sensor' | 'lens' | 'hfov' | 'dori' | 'ir', Source>>;

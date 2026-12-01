@@ -14,6 +14,8 @@ export interface BudgetLine {
   origin: 'Del plano';
   computedUnits: number;
   units: number;
+  /** Forma de la cámara (para el icono). */
+  form?: import('../types').CameraProduct['form'];
 }
 
 const sortLabels = (a: string, b: string) => (parseInt(a.slice(1), 10) || 0) - (parseInt(b.slice(1), 10) || 0);
@@ -38,6 +40,7 @@ export function budgetLines(project: Project): BudgetLine[] {
       reference: p ? refOf(p) : cams[0].productId,
       description: p ? `${p.brand} · ${CATEGORY_LABEL[p.category]} ${FORM_LABEL[p.form].toLowerCase()} ${res} · ${lens}` : 'Producto no encontrado',
       cameras: labels,
+      form: p?.form,
       origin: 'Del plano' as const,
       computedUnits: labels.length,
       units: project.budgetUnits?.[key] ?? labels.length,

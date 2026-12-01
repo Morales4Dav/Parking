@@ -8,6 +8,7 @@ import {
   metersPerPixelFromCalibration, overlayCorners, toPos,
 } from '../../lib/geo';
 import { refOf } from '../../data/catalog';
+import { FORM_NAME, cameraIconSvg } from '../CameraIcon';
 import { focalForHfov, hfovAtFocal } from '../../lib/optics';
 import { mapRef } from '../../lib/mapRef';
 import { defaultCamera } from './placement';
@@ -49,8 +50,8 @@ const STYLE: StyleSpecification = {
 };
 
 const EMPTY = { type: 'FeatureCollection', features: [] } as GeoJSON.FeatureCollection;
-const SOURCES = ['bands', 'analytics', 'blind', 'shadows', 'outlines', 'clipped', 'analyticsEdge', 'ir', 'walls', 'rulers', 'rulerEnds', 'targets', 'draft'] as const;
-export const SCENE_SOURCES = ['bands', 'analytics', 'blind', 'shadows', 'outlines', 'clipped', 'analyticsEdge', 'ir', 'walls', 'rulers', 'rulerEnds', 'targets'] as const;
+const SOURCES = ['ptzRing', 'bands', 'analytics', 'blind', 'shadows', 'outlines', 'clipped', 'analyticsEdge', 'ir', 'walls', 'rulers', 'rulerEnds', 'targets', 'draft'] as const;
+export const SCENE_SOURCES = ['ptzRing', 'bands', 'analytics', 'blind', 'shadows', 'outlines', 'clipped', 'analyticsEdge', 'ir', 'walls', 'rulers', 'rulerEnds', 'targets'] as const;
 
 function hatch(color: string, bg: string | null, size = 8, lw = 2) {
   const c = document.createElement('canvas');
@@ -71,6 +72,8 @@ function addVectorLayers(map: MlMap) {
   map.addImage('hatch-dark', hatch('rgba(15,23,42,0.85)', 'rgba(15,23,42,0.35)'));
   map.addImage('hatch-gray', hatch('rgba(71,85,105,0.9)', 'rgba(148,163,184,0.35)', 6, 1.5));
   for (const s of SOURCES) map.addSource(s, { type: 'geojson', data: EMPTY });
+  map.addLayer({ id: 'ptzRing', type: 'fill', source: 'ptzRing', paint: { 'fill-color': '#0f766e', 'fill-opacity': ['*', 0.08, ['get', 'opacity']] } });
+  map.addLayer({ id: 'ptzRingEdge', type: 'line', source: 'ptzRing', paint: { 'line-color': '#0f766e', 'line-width': 1.5, 'line-dasharray': [4, 3], 'line-opacity': ['get', 'opacity'] } });
   map.addLayer({ id: 'bands', type: 'fill', source: 'bands', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': ['get', 'opacity'] } });
   map.addLayer({ id: 'analytics', type: 'fill', source: 'analytics', paint: { 'fill-color': '#7c3aed', 'fill-opacity': ['get', 'opacity'] } });
   map.addLayer({ id: 'blind', type: 'fill', source: 'blind', paint: { 'fill-pattern': 'hatch-gray', 'fill-opacity': ['get', 'opacity'] } });
@@ -596,7 +599,7 @@ function cameraMarkers(cs: CameraState, selected: boolean, editable: boolean, to
       key: `cam:${cam.id}`,
       at: cam.position,
       draggable: canMove,
-      html: `<div class="cam-marker ${product.category} ${selected ? 'selected' : ''}">${n}</div><div class="cam-label">${esc(cam.label)} · ${esc(refOf(product))}</div>`,
+      html: `<div class="cam-marker ${product.category} ${selected ? 'selected' : ''}" title="${FORM_NAME[product.form]}">${cameraIconSvg(product.form, 18, '#fff', 2)}</div><span class="cam-num">${n}</span><div class="cam-label">${esc(cam.label)} · ${esc(refOf(product))}</div>`,
       onClick: () => st.select({ kind: 'camera', id: cam.id }),
       onDrag: (p) => st.updateCamera(cam.id, { position: p }),
     },

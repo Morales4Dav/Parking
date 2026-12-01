@@ -3,6 +3,9 @@ import { ANALYTICS, analyticsById, type AnalyticsProduct, type AnalyticsRow } fr
 import type { CameraOptics } from './optics';
 import { PERSON_HEIGHT_M } from './optics';
 
+/** Analítica integrada en la propia térmica (distancias de su ficha). */
+export const CAMERA_ANALYTICS_ID = 'camara';
+
 /** De momento la analítica solo se configura en térmicas. */
 export const supportsAnalytics = (p: CameraProduct) => p.category === 'termica' && !!p.thermal;
 export const compatibleAnalytics = (p: CameraProduct) => (supportsAnalytics(p) ? ANALYTICS.filter((a) => a.kind === 'termica') : []);
@@ -43,7 +46,7 @@ export interface AnalyticsResult {
   /** Fila de la tabla que coincide exactamente con la cámara (si la hay). */
   row?: AnalyticsRow;
   pxRequired?: number;
-  method: 'tabla' | 'criterio-px' | 'manual';
+  method: 'tabla' | 'criterio-px' | 'manual' | 'camara';
   fromProject: boolean;
 }
 
@@ -66,6 +69,11 @@ export function analyticsRange(
 ): AnalyticsResult | null {
   const r = resolveAnalytics(cam, product, project);
   if (!r.id) return null;
+  if (r.id === CAMERA_ANALYTICS_ID) {
+    const ca = product.thermal?.cameraAnalytics;
+    if (!ca?.personM) return null;
+    return { rangeM: ca.personM, reachM: Math.min(ca.personM, optics.farM), vehicleM: ca.vehicleM, method: 'camara', fromProject: r.fromProject };
+  }
   if (r.id === 'manual') {
     if (!r.manualM || r.manualM <= 0) return null;
     return { rangeM: r.manualM, reachM: Math.min(r.manualM, optics.farM), method: 'manual', fromProject: false };

@@ -4,6 +4,7 @@ import { BUDGET_CATEGORIES, budgetLines } from '../lib/budget';
 import { exportBudgetXlsx } from '../lib/excel';
 import Logo from './Logo';
 import UserMenu from './UserMenu';
+import CameraIcon from './CameraIcon';
 import { FeedbackButton } from './Feedback';
 
 export default function Budget() {
@@ -61,7 +62,10 @@ export default function Budget() {
                   {ls.map((l) => (
                     <tr key={l.key}>
                       <td className="px-5 py-2">
-                        <b>{l.reference}</b>
+                        <span className="flex items-center gap-2">
+                          {l.form && <CameraIcon form={l.form} size={20} className="text-slate-500" />}
+                          <b>{l.reference}</b>
+                        </span>
                         <div className="text-xs text-slate-500">{l.description}</div>
                       </td>
                       <td>{l.cameras.length ? <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs font-semibold">{l.cameras.join(', ')}</span> : '—'}</td>

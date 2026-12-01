@@ -164,6 +164,8 @@ TH_COLS = [
     ("Johnson rec. vehículo ficha (m)", 9, "in", "jrv"),
     ("Johnson ide. persona ficha (m)", 9, "in", "jip"),
     ("Johnson ide. vehículo ficha (m)", 9, "in", "jiv"),
+    ("Analítica de la cámara: persona (m)", 10, "in", "capm"),
+    ("Analítica de la cámara: vehículo (m)", 10, "in", "cavm"),
     ("Origen de los datos", 22, "in", "origen"),
     ("HFOV calculado (°)", 8, "calc", None),
     ("Det. persona calc. (m)", 9, "calc", None),
