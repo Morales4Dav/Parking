@@ -40,6 +40,8 @@ export interface Project {
   budgetUnits?: Record<string, number>;
   /** Analítica que llevan por defecto las cámaras del proyecto (id de data/analytics.ts). */
   analytics?: { thermalId?: string; visibleId?: string };
+  /** Relieve del terreno (modelo de elevaciones) en proyectos sobre mapa. Por defecto, activado. */
+  terrain?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -110,9 +112,46 @@ export interface PlacedCamera {
    * 'ninguna'; 'manual' = alcance escrito a mano; o el id de una analítica de data/analytics.ts.
    */
   analytics?: { choice: 'proyecto' | 'ninguna' | 'manual' | string; manualRangeM?: number };
+  /**
+   * Ajustes de los canales extra de una cámara de 2 canales (índice = product.channels[i]):
+   * orientación propia (tándem, domo doble), focal, inclinación u ocultarlo en el plano.
+   */
+  channels?: ChannelSetting[];
+  /** Modo pasillo: imagen girada 90° (el ángulo vertical pasa a ser el ancho). */
+  corridor?: boolean;
+  /** Térmica: añade una térmica corta en modo pasillo para cerrar su zona ciega al pie del poste. */
+  blindCover?: boolean;
+  /** Cámara auxiliar de otra (la del ángulo ciego): va en su mismo poste y la mueve su principal. */
+  parentId?: string;
   notes?: string;
   locked?: boolean;
   color?: string;
+}
+
+export interface ChannelSetting {
+  hidden?: boolean;
+  bearingDeg?: number;
+  tiltDeg?: number;
+  tiltAuto?: boolean;
+  focalMm?: number;
+}
+
+/** Segundo canal (o tercero) de una cámara: tándem, bi-espectro, doble lente… */
+export interface ChannelSpec {
+  /** panoramica = lente fija de un PTZ tándem; visible = canal óptico de una térmica bi-espectro;
+   *  ptz = lente PT de una cámara tándem; segunda = otra lente del mismo cuerpo. */
+  kind: 'panoramica' | 'visible' | 'ptz' | 'segunda';
+  /** Mira siempre hacia donde el canal 1 (bi-espectro, bullets de dos lentes) o se orienta aparte. */
+  linked: boolean;
+  ptz?: boolean;
+  resolution?: { mp: number; w: number; h: number };
+  sensor?: string;
+  lens?: { type: 'fija' | 'varifocal' | 'motorizada'; minMm: number; maxMm: number };
+  hfovDeg?: { atMin: number; atMax?: number };
+  vfovDeg?: { atMin: number; atMax?: number };
+  dori?: { atMin: DORI; atMax?: DORI };
+  irM?: number;
+  pending?: string[];
 }
 
 export type Category = 'ip' | 'ptz' | 'termica' | 'lpr';
@@ -161,4 +200,8 @@ export interface CameraProduct {
   specsPending?: string[];
   /** Ficha verificada que ya no está en el catálogo vivo. */
   notInCatalog?: boolean;
+  /** Lee matrículas aunque en el CATALOG no esté como LPR (dato de la web). */
+  lpr?: boolean;
+  /** Canales extra (cámaras que graban 2 canales). */
+  channels?: ChannelSpec[];
 }

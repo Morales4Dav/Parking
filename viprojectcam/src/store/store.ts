@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist, type PersistStorage, type StorageValue } from 'zustand/middleware';
 import { del, get, set } from 'idb-keyval';
+import { syncBlindCovers } from '../lib/blindCover';
 import type { BaseKind, Floor, Markup, PlacedCamera, PlanOverlay, Project, ProjectType, User, Wall } from '../types';
 import { USERS } from '../data/users';
 import { SERVER_MODE } from '../api';
@@ -106,8 +107,13 @@ export const useStore = create<State>()(
           projects: s.projects.map((p) => (p.id === id ? { ...p, ...fn(p), updatedAt: now() } : p)),
         }));
       };
+      // Tras cada cambio, las cámaras de ángulo ciego siguen a su térmica principal.
+      const normalize = (f: Floor): Floor => {
+        const devices = syncBlindCovers(f.devices, () => uid('cam'));
+        return devices === f.devices ? f : { ...f, devices };
+      };
       const floorPatch = (fn: (f: Floor) => Partial<Floor>) =>
-        patchOpen((p) => ({ floors: p.floors.map((f, i) => (i === 0 ? { ...f, ...fn(f) } : f)) }));
+        patchOpen((p) => ({ floors: p.floors.map((f, i) => (i === 0 ? normalize({ ...f, ...fn(f) }) : f)) }));
 
       return {
         currentUserId: null,

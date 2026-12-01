@@ -7,7 +7,8 @@ import {
   angleDiff, bearingDeg, dest, distM, fmtM, imagePxToLatLng, latLngToImagePx,
   metersPerPixelFromCalibration, overlayCorners, toPos,
 } from '../../lib/geo';
-import { refOf } from '../../data/catalog';
+import { productFor, refOf } from '../../data/catalog';
+import { ensureTerrain, onTerrain, terrainVersion } from '../../lib/terrain';
 import { FORM_NAME, cameraIconSvg } from '../CameraIcon';
 import { focalForHfov, hfovAtFocal } from '../../lib/optics';
 import { mapRef } from '../../lib/mapRef';
@@ -80,7 +81,11 @@ function addVectorLayers(map: MlMap) {
   map.addLayer({ id: 'shadows', type: 'fill', source: 'shadows', paint: { 'fill-pattern': 'hatch-dark', 'fill-opacity': ['get', 'opacity'] } });
   map.addLayer({
     id: 'outlines', type: 'line', source: 'outlines',
-    paint: { 'line-color': '#0b1633', 'line-width': ['case', ['get', 'selected'], 2, 1], 'line-opacity': ['*', 0.7, ['get', 'opacity']] },
+    paint: {
+      'line-color': ['case', ['boolean', ['get', 'sub'], false], '#0f766e', '#0b1633'],
+      'line-width': ['case', ['get', 'selected'], 2, 1],
+      'line-opacity': ['*', 0.7, ['get', 'opacity']],
+    },
   });
   map.addLayer({ id: 'clipped', type: 'line', source: 'clipped', paint: { 'line-color': '#475569', 'line-width': 1.5, 'line-dasharray': [3, 3], 'line-opacity': ['get', 'opacity'] } });
   map.addLayer({ id: 'analyticsEdge', type: 'line', source: 'analyticsEdge', paint: { 'line-color': '#6d28d9', 'line-width': 3, 'line-opacity': ['get', 'opacity'] } });
@@ -218,9 +223,21 @@ export default function MapView({ project, floor, readOnly }: { project: Project
 
   /* --- escena --- */
   const selectedId = selection?.id ?? null;
+  // Relieve: se descargan las teselas alrededor de cada cámara y se recalcula al llegar
+  const [terrainV, setTerrainV] = useState(terrainVersion());
+  useEffect(() => onTerrain(() => setTerrainV(terrainVersion())), []);
+  useEffect(() => {
+    if (project.base !== 'mapa' || project.terrain === false) return;
+    for (const d of floor.devices) {
+      const p = productFor(d);
+      const reach = p ? Math.max(p.thermal?.johnson.det[0] ?? 0, p.dori?.atMax?.D ?? p.dori?.atMin.D ?? 0, 150) : 150;
+      ensureTerrain(d.position, Math.min(reach * 1.3, 3000));
+    }
+  }, [floor.devices, project.base, project.terrain]);
   const scene = useMemo(
     () => buildScene(floor, { dori: layers.dori, ir: layers.ir, ciega: layers.ciega, sombras: layers.sombras, analitica: layers.analitica, selectedId, project }),
-    [floor, layers, selectedId, project.analytics],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [floor, layers, selectedId, project.analytics, project.terrain, project.base, terrainV],
   );
   useEffect(() => {
     if (!map) return;
@@ -286,18 +303,26 @@ export default function MapView({ project, floor, readOnly }: { project: Project
 
     // Girar la cámara seleccionada arrastrando su haz
     let rotating: string | null = null;
+    let rotatingCh: number | null = null;
     const camUnder = (e: maplibregl.MapMouseEvent) => {
       const { tool: t, selection: sel, readOnly: ro, floor: f } = live.current;
       if (t !== 'select' || ro || sel?.kind !== 'camera') return null;
       const cam = f.devices.find((d) => d.id === sel.id);
-      if (!cam || cam.locked) return null;
-      const hit = map.queryRenderedFeatures(e.point, { layers: ['bands', 'analytics', 'blind', 'outlines'] }).some((x) => x.properties?.cam === cam.id);
-      return hit ? cam : null;
+      if (!cam || cam.locked || cam.parentId) return null;
+      const hits = map.queryRenderedFeatures(e.point, { layers: ['bands', 'analytics', 'blind', 'outlines'] }).filter((x) => x.properties?.cam === cam.id);
+      if (!hits.length) return null;
+      // Canal extra con orientación propia (tándem, domo doble): se gira ese canal
+      const own = hits.find((x) => x.properties?.ch == null);
+      const ch = own ? null : (hits[0].properties!.ch as number);
+      const linked = ch == null || productFor(cam)?.channels?.[ch]?.linked !== false;
+      return { cam, ch: linked ? null : ch };
     };
     const onDown = (e: maplibregl.MapMouseEvent) => {
-      const cam = camUnder(e);
-      if (!cam) return;
+      const hit = camUnder(e);
+      if (!hit) return;
+      const { cam } = hit;
       e.preventDefault();
+      rotatingCh = hit.ch;
       rotating = cam.id;
       map.dragPan.disable();
       map.getCanvas().style.cursor = 'grabbing';
@@ -311,7 +336,13 @@ export default function MapView({ project, floor, readOnly }: { project: Project
     const onMove = (e: maplibregl.MapMouseEvent) => {
       if (rotating) {
         const cam = live.current.floor.devices.find((d) => d.id === rotating);
-        if (cam) useStore.getState().updateCamera(cam.id, { bearingDeg: Math.round(bearingDeg(cam.position, { lat: e.lngLat.lat, lng: e.lngLat.lng })), targetBearingDeg: undefined });
+        if (!cam) return;
+        const b = Math.round(bearingDeg(cam.position, { lat: e.lngLat.lat, lng: e.lngLat.lng }));
+        if (rotatingCh != null) {
+          const chs = [...(cam.channels ?? [])];
+          chs[rotatingCh] = { ...chs[rotatingCh], bearingDeg: b };
+          useStore.getState().updateCamera(cam.id, { channels: chs });
+        } else useStore.getState().updateCamera(cam.id, { bearingDeg: b, targetBearingDeg: undefined });
         return;
       }
       if (live.current.tool === 'select') map.getCanvas().style.cursor = camUnder(e) ? 'grab' : '';
@@ -338,7 +369,11 @@ export default function MapView({ project, floor, readOnly }: { project: Project
         const r = map.queryRenderedFeatures(box, { layers: ['rulers-hit'] })[0];
         if (r) return s.select({ kind: 'markup', id: r.properties!.id as string });
         const b = map.queryRenderedFeatures(e.point, { layers: ['bands', 'analytics', 'outlines'] })[0];
-        if (b) return s.select({ kind: 'camera', id: b.properties!.cam as string });
+        if (b) {
+          const id = b.properties!.cam as string;
+          const d = f.devices.find((x) => x.id === id);
+          return s.select({ kind: 'camera', id: d?.parentId && s.selection?.id !== d.parentId ? d.parentId : id });
+        }
         return s.select(null);
       }
       if (t === 'muro') {
@@ -434,7 +469,7 @@ export default function MapView({ project, floor, readOnly }: { project: Project
   /* --- marcadores --- */
   const specs: MarkerSpec[] = [];
   const editable = !readOnly;
-  for (const cs of scene.states) specs.push(...cameraMarkers(cs, selectedId === cs.cam.id, editable, tool));
+  for (const cs of scene.states) if (!cs.cam.parentId) specs.push(...cameraMarkers(cs, selectedId === cs.cam.id, editable, tool));
   for (const m of floor.markups) {
     if (m.kind === 'regla' && m.points.length === 2) {
       const mid = { lat: (m.points[0].lat + m.points[1].lat) / 2, lng: (m.points[0].lng + m.points[1].lng) / 2 };

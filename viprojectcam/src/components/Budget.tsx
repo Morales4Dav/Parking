@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useStore, useCurrentUser, useOpenProject, canEdit } from '../store/store';
-import { BUDGET_CATEGORIES, budgetLines } from '../lib/budget';
+import { BUDGET_CATEGORIES, budgetLines, recordingChannels } from '../lib/budget';
 import { exportBudgetXlsx } from '../lib/excel';
 import Logo from './Logo';
 import UserMenu from './UserMenu';
@@ -13,6 +13,7 @@ export default function Budget() {
   const { setView, updateProject, showToast } = useStore.getState();
   const editable = canEdit(project, user);
   const lines = budgetLines(project);
+  const ch = recordingChannels(project);
   const [prices, setPrices] = useState(false);
 
   const setUnits = (key: string, units: number) =>
@@ -48,6 +49,12 @@ export default function Budget() {
         <div className="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           Precios desactivados: se activarán cuando conectemos la tarifa diaria de Visiotech (PVD / PVI según el cliente).
         </div>
+        {ch.cams > 0 && (
+          <div className="mb-4 rounded-xl border bg-white px-4 py-3 text-sm">
+            <b>Canales de grabación: {ch.total}</b>
+            <span className="text-slate-500"> · {ch.cams} cámaras{ch.extra ? ` + ${ch.extra} canales extra de cámaras de 2 canales (tándem, bi-espectro, doble lente)` : ''}. Es lo que tiene que admitir el grabador.</span>
+          </div>
+        )}
         <div className="overflow-hidden rounded-2xl border bg-white">
           <table className="w-full text-sm">
             <thead className="border-b bg-slate-50 text-left text-slate-600">

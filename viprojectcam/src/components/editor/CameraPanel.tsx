@@ -13,6 +13,9 @@ import { Kpi, NumField, Section, Slider, SourceBadge } from './ui';
 import { THERMAL_RESOLUTIONS, VISIBLE_RESOLUTIONS, defaultGeneric, type GenericSpec } from '../../lib/generic';
 import { SENSOR_WIDTH_MM } from '../../lib/optics';
 import TargetSim from './TargetSim';
+import CameraView3D from './CameraView3D';
+import { BlindCoverChildNote, BlindCoverSection, ChannelsSection, StreetLinks, TerrainInfoBox } from './CameraExtras';
+import { useState } from 'react';
 import CameraIcon, { FORM_NAME } from '../CameraIcon';
 
 const n1 = (n: number) => n.toLocaleString('es-ES', { maximumFractionDigits: 1 });
@@ -20,12 +23,14 @@ const n1 = (n: number) => n.toLocaleString('es-ES', { maximumFractionDigits: 1 }
 export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamera; floor: Floor; readOnly: boolean }) {
   const { updateCamera, removeCamera } = useStore.getState();
   const project = useOpenProject();
+  const [big, setBig] = useState(false);
   const cs = cameraState(cam, floor, project);
   if (!cs) return <div className="p-5 text-sm text-red-600">Producto {cam.productId} no encontrado en el catálogo.</div>;
   const { product: p, optics: o } = cs;
   const up = (patch: Partial<PlacedCamera>) => !readOnly && updateCamera(cam.id, patch);
   const vari = p.lens.maxMm > p.lens.minMm;
   const ro = readOnly || cam.locked;
+  const roInstall = ro || !!cam.parentId;
   const maxTarget = Math.ceil(Math.max(o.dori.D, 10) * 1.1);
   const isLpr = p.category === 'lpr';
 
@@ -58,7 +63,9 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
         </div>
       </div>
 
-      {cam.generic && <GenericEditor g={cam.generic} readOnly={readOnly} onChange={(g) => up({ generic: g })} />}
+      {cam.parentId && <BlindCoverChildNote cam={cam} floor={floor} />}
+
+      {cam.generic && !cam.parentId && <GenericEditor g={cam.generic} readOnly={readOnly} onChange={(g) => up({ generic: g })} />}
 
       {/* 1 · Lo principal: resolución, lente, IR y tipo */}
       <div className="grid grid-cols-2 gap-2 border-b px-5 py-4">
@@ -76,12 +83,12 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
       {/* 2 · Instalación */}
       <Section title="Instalación">
         <div className="grid grid-cols-2 gap-4">
-          <Slider label="Altura" unit="m" min={1} max={15} step={0.1} value={cam.heightM} disabled={ro} onChange={(v) => up({ heightM: v })} />
+          <Slider label="Altura" unit="m" min={1} max={15} step={0.1} value={cam.heightM} disabled={roInstall} onChange={(v) => up({ heightM: v })} />
           {o.usesTilt ? (
             <div>
-              <Slider label="Inclinación vertical" unit="°" min={0} max={90} step={0.5} value={Math.round(o.tiltDeg * 2) / 2} disabled={ro} onChange={(v) => up({ tiltDeg: v, tiltAuto: false })} />
+              <Slider label="Inclinación vertical" unit="°" min={0} max={90} step={0.5} value={Math.round(o.tiltDeg * 2) / 2} disabled={roInstall} onChange={(v) => up({ tiltDeg: v, tiltAuto: false })} />
               <label className="flex items-center gap-1.5 text-[11px] text-slate-600" title="Apunta la cámara para que el borde superior de la imagen llegue a la distancia de detección">
-                <input type="checkbox" disabled={ro} checked={o.tiltAuto} onChange={(e) => up(e.target.checked ? { tiltAuto: true } : { tiltAuto: false, tiltDeg: Math.round(o.tiltDeg) })} />
+                <input type="checkbox" disabled={roInstall} checked={o.tiltAuto} onChange={(e) => up(e.target.checked ? { tiltAuto: true } : { tiltAuto: false, tiltDeg: Math.round(o.tiltDeg) })} />
                 Automática
               </label>
             </div>
@@ -91,9 +98,16 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
         </div>
         <div className="mt-2 flex items-center gap-2 text-sm">
           <span className="text-slate-600">Orientación</span>
-          <NumField value={Math.round(cam.bearingDeg)} min={0} max={360} disabled={ro} decimals={0} onChange={(v) => v != null && up({ bearingDeg: normalizeBearing(v), targetBearingDeg: undefined })} />
+          <NumField value={Math.round(cam.bearingDeg)} min={0} max={360} disabled={roInstall} decimals={0} onChange={(v) => v != null && up({ bearingDeg: normalizeBearing(v), targetBearingDeg: undefined })} />
           <span className="whitespace-nowrap">° · <b>{cardinal(cam.bearingDeg)}</b></span>
         </div>
+        {o.usesTilt && (
+          <label className="mt-2 flex items-center gap-1.5 text-xs text-slate-600" title="La imagen se gira 90°: el haz es más estrecho y la imagen más alta (pasillos, vallas, pie de poste)">
+            <input type="checkbox" disabled={roInstall} checked={!!cam.corridor} onChange={(e) => up({ corridor: e.target.checked || undefined })} />
+            Modo pasillo (imagen girada 90°): {n1(o.hfovDeg)}° de ancho × {n1(o.vfovDeg)}° de alto
+          </label>
+        )}
+        <TerrainInfoBox cs={cs} project={project} />
       </Section>
 
       {/* 3 · Lo que ve la cámara */}
@@ -130,6 +144,35 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
         </div>
         <p className="mt-2 text-[11px] text-slate-500">Se dibuja con los píxeles que caen sobre la persona y la matrícula a esa distancia, aplicando el 70 % de detalle útil de una cámara real (factor de Kell). No incluye movimiento, lluvia ni contraluz, que en la realidad restan.</p>
       </Section>
+
+      {/* Vista desde la cámara */}
+      {project && (
+        <Section title="Vista desde la cámara" right={<button className="text-xs font-semibold text-blue-700" onClick={() => setBig(true)}>Ampliar</button>}>
+          <CameraView3D cs={cs} floor={floor} project={project} width={318} />
+          <p className="mt-1.5 text-[11px] text-slate-500">
+            Simulación con la posición, altura, inclinación y ángulos de la cámara: el suelo es {project.base === 'mapa' ? 'el satélite o el callejero' : 'el plano'} proyectado{project.base === 'mapa' && project.terrain !== false ? ' con el relieve' : ''}, y los muros con su altura. No es una foto.
+          </p>
+          {project.base === 'mapa' && (
+            <div className="mt-2">
+              <div className="mb-1 text-[11px] font-semibold text-slate-500">Fotos reales de la calle (otra pestaña)</div>
+              <StreetLinks cam={cam} hfovDeg={o.hfovDeg} tiltDeg={o.tiltDeg} />
+              <p className="mt-1 text-[10px] text-slate-400">Fotos tomadas a pie de calle, no a la altura de la cámara.</p>
+            </div>
+          )}
+          {big && (
+            <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-6" onClick={() => setBig(false)}>
+              <div className="max-h-full overflow-auto rounded-xl bg-white p-4 shadow-xl" onClick={(e) => e.stopPropagation()}>
+                <div className="mb-2 flex items-center gap-3">
+                  <b>{cam.label} · {refOf(p)}</b>
+                  <span className="text-xs text-slate-500">Altura {n1(cam.heightM)} m · inclinación {n1(o.tiltDeg)}° · {cardinal(cam.bearingDeg)}</span>
+                  <button className="ml-auto rounded-md border px-2 py-0.5 text-sm" onClick={() => setBig(false)}>Cerrar</button>
+                </div>
+                <CameraView3D cs={cs} floor={floor} project={project} width={Math.min(1000, (typeof window !== 'undefined' ? window.innerWidth : 1000) - 100)} />
+              </div>
+            </div>
+          )}
+        </Section>
+      )}
 
       {/* 4 · Vista lateral y cielo */}
       <Section title="Vista lateral">
@@ -224,6 +267,10 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
         </Section>
       )}
 
+
+      {project && <BlindCoverSection cs={cs} floor={floor} project={project} readOnly={readOnly} />}
+
+      {project && <ChannelsSection cs={cs} floor={floor} project={project} readOnly={readOnly} />}
 
       {/* Analítica */}
       <AnalyticsSection cs={cs} readOnly={readOnly} onChange={(a) => up({ analytics: a })} />

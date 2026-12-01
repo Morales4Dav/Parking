@@ -157,6 +157,12 @@ function ProjectPanel({ project, floor, readOnly }: { project: Project; floor: F
         <select className="input" value={project.type === 'cctv' ? 'generico' : project.type} disabled={readOnly} onChange={(e) => updateProject(project.id, { type: e.target.value as ProjectType })}>
           {PROJECT_TYPES.map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}
         </select>
+        {project.base === 'mapa' && (
+          <label className="mt-3 flex items-start gap-2 text-sm" title="Modelo de elevaciones EU-DEM (~25 m): corrige zona ciega y alcance en pendientes y marca lo que tapa una loma">
+            <input type="checkbox" className="mt-1" disabled={readOnly} checked={project.terrain !== false} onChange={(e) => updateProject(project.id, { terrain: e.target.checked ? undefined : false })} />
+            <span>Relieve del terreno<span className="block text-[11px] text-slate-500">Altitud, pendientes y lomas que tapan la visión. Sin él, suelo llano.</span></span>
+          </label>
+        )}
       </Section>
 
       <Section
@@ -186,6 +192,8 @@ function ProjectPanel({ project, floor, readOnly }: { project: Project; floor: F
                 }}>
                   <span className="rounded bg-navy px-1.5 text-xs font-bold text-white">{d.label}</span>
                   <span className="truncate">{p ? refOf(p) : d.productId}<span className="ml-1 text-xs text-slate-500">{p?.brand}</span></span>
+                  {d.parentId && <span className="ml-auto shrink-0 rounded bg-emerald-100 px-1 text-[10px] font-semibold text-emerald-800" title="Cierra el ángulo ciego de la térmica principal">ángulo ciego</span>}
+                  {!!p?.channels?.length && <span className="ml-auto shrink-0 rounded bg-teal-100 px-1 text-[10px] font-semibold text-teal-800">{p.channels.length + 1} CH</span>}
                 </button>
               </li>
             );

@@ -97,3 +97,15 @@ function analyticsLines(project: Project): BudgetLine[] {
   }
   return lines;
 }
+
+/** Canales de vídeo que tendrá que grabar el NVR: una por cámara más los canales extra de las de 2 canales. */
+export function recordingChannels(project: Project) {
+  let cams = 0;
+  let extra = 0;
+  for (const f of project.floors)
+    for (const d of f.devices) {
+      cams++;
+      extra += productFor(d)?.channels?.length ?? 0;
+    }
+  return { cams, extra, total: cams + extra };
+}

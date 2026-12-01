@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import re
+from pathlib import Path
 import sys
 
 from openpyxl import load_workbook
@@ -128,6 +129,10 @@ def extract(specs: dict[str, str], thermal: bool) -> dict:
             if m:
                 o["tpitch"] = num(m.group(1))
         lens = first(specs, r"lente t[ée]rmic|distancia focal") or first(specs, r"^lente$|^óptica|^optica", r"visible")
+        if lens and re.search(r"t[ée]rmic\w*\s*:", lens, re.I):
+            lens = re.split(r"t[ée]rmic\w*\s*:", lens, flags=re.I)[1]
+        elif lens and "(Term" in lens:
+            lens = lens.split("(Term")[0].split("/")[-1].split("·")[-1]
         if lens:
             o["tf"], _ = parse_lens(lens)
         fov = first(specs, r"[áa]ngulo de visi[óo]n t[ée]rmic") or first(specs, r"[áa]ngulo de visi[óo]n", r"visible")
@@ -180,39 +185,43 @@ EXPLICIT_MM = re.compile(r"\d+(?:[.,]\d+)?\s*(?:-\s*\d+(?:[.,]\d+)?)?\s*mm", re.
 CODE = re.compile(r"[-/(]\d{4,5}(?=$|[-/)])")
 
 
+def _ic():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("ic", Path(__file__).with_name("import_catalog.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)  # type: ignore[union-attr]
+    return mod
+
+
 def lens_conflict(product: dict | None, vals: dict) -> str | None:
-    """La focal escrita en la referencia manda sobre la web si se contradicen (se avisa).
-    Regla Visiotech: cámara de lente fija sin focal en la referencia → 2,8 mm (salvo fisheye)."""
-    if not product:
+    """Qué focal manda:
+    - la escrita en la referencia (2.8mm, 0400, 0832, AF28…) manda sobre la web si se contradicen (se avisa);
+    - Safire serie 386 → 3,6 mm siempre;
+    - si la referencia no lleva focal, manda la web (p. ej. X-Security de 3,6 mm). La regla Visiotech
+      (fija sin focal → 2,8 mm) solo queda cuando la web tampoco la da."""
+    if not product or product.get("category") == "termica":
         return None
-    ref = product.get("id", "")
-    lens = product.get("lens", {})
-    a = vals.get("fmin") or vals.get("tf")
-    if (
-        a is not None
-        and re.match(r"(SF|EP|XS|AJ|IPC)-", ref, re.I)  # marcas con nomenclatura Visiotech
-        and product.get("category") not in ("termica", "ptz")
-        and product.get("form") not in ("fisheye", "ptz", "otra")
-        and not re.search(r"pinhole|panovu|180|360|fisheye|tandem|dual|wide", ref + " " + product.get("description", ""), re.I)
-        and lens.get("type") == "fija"
-        and not EXPLICIT_MM.search(ref)
-        and not CODE.search(ref)
-        and not re.search(r"(^|[^\d])386", ref)
-    ):
-        b = vals.get("fmax") or a
-        if b == a and abs(a - 2.8) > 0.15:
-            return f"lente: la web dice {a:g} mm; la referencia no lleva focal → 2,8 mm (regla Visiotech)"
-        return None
-    if product.get("sources", {}).get("lens") != "ficha":
-        return None
-    lens = product.get("lens", {})
+    if product.get("category") == "ptz" and re.search(r"tandem", product.get("description", ""), re.I):
+        return None  # en las tándem la focal de la referencia es la de la panorámica
     a = vals.get("fmin") or vals.get("tf")
     if a is None:
         return None
     b = vals.get("fmax") or a
-    if abs(a - lens.get("minMm", a)) > 0.15 or abs(b - lens.get("maxMm", b)) > 0.15:
+    global _IC
+    try:
+        _IC
+    except NameError:
+        _IC = _ic()
+    kind, lo, hi, src = _IC.lens_of(product["id"], product.get("description", ""), product.get("brand", ""), product.get("manufacturerRef", "") or "")
+    is386 = product.get("brand") == "Safire Smart" and re.search(r"(^|\D)386", f"{product['id']} {product.get('manufacturerRef', '')}")
+    if src != "ficha" and not is386:
+        return None
+    if product.get("category") == "termica" and src != "ficha":
+        return None
+    if abs(a - lo) > 0.15 or abs(b - hi) > 0.15:
         fmt = lambda x, y: f"{x:g}" if y == x else f"{x:g}–{y:g}"
-        return f"lente: la web dice {fmt(a, b)} mm y la referencia {fmt(lens.get('minMm'), lens.get('maxMm'))} mm (se deja la de la referencia)"
+        why = "serie 386 de Safire → 3,6 mm" if is386 and src != "ficha" else f"se deja la de la referencia, {fmt(lo, hi)} mm"
+        return f"lente: la web dice {fmt(a, b)} mm ({why})"
     return None
 
 

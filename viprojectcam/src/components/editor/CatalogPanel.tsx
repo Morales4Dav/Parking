@@ -26,6 +26,8 @@ const CHIPS: { id: Category; label: string }[] = [
   { id: 'ptz', label: 'PTZ' },
 ];
 
+const isLpr = (p: CameraProduct) => p.category === 'lpr' || !!p.lpr;
+
 const lensText = (p: CameraProduct) =>
   p.lens.maxMm > p.lens.minMm ? `${p.lens.minMm}–${p.lens.maxMm} mm` : `${p.lens.minMm} mm`;
 
@@ -52,14 +54,17 @@ export default function CatalogPanel({ project, readOnly }: { project: Project; 
 
   const filtered = useMemo(() => {
     const qq = q.trim().toLowerCase();
+    const lprFirst = project.type === 'lpr';
     return CATALOG.filter((p) => allowed.includes(p.category))
-      .filter((p) => !cats.length || cats.includes(p.category))
+      .filter((p) => !cats.length || cats.includes(p.category) || (cats.includes('lpr') && !!p.lpr))
       .filter((p) => lensF === 'all' || (lensF === 'fija' ? p.lens.maxMm === p.lens.minMm : p.lens.maxMm > p.lens.minMm))
       .filter((p) => !mpF || MP_BUCKETS[mpF](p))
       .filter((p) => !irF || (p.irM ?? 0) >= irF)
       .filter((p) => !formF || p.form === formF)
-      .filter((p) => !qq || `${p.id} ${p.manufacturerRef ?? ''} ${p.brand} ${p.family ?? ''} ${p.description ?? ''}`.toLowerCase().includes(qq));
-  }, [q, cats, lensF, mpF, irF, formF, allowed]);
+      .filter((p) => !qq || `${p.id} ${p.manufacturerRef ?? ''} ${p.brand} ${p.family ?? ''} ${p.description ?? ''}`.toLowerCase().includes(qq))
+      // En proyectos LPR, primero las que leen matrículas
+      .sort((a, b) => (lprFirst ? Number(isLpr(b)) - Number(isLpr(a)) : 0));
+  }, [q, cats, lensF, mpF, irF, formF, allowed, project.type]);
 
   const place = (p: CameraProduct) => placeId(p.id);
   const placeId = (id: string) => {
@@ -173,6 +178,10 @@ export default function CatalogPanel({ project, readOnly }: { project: Project; 
                         {p.description && <div className="truncate text-[10px] text-slate-400" title={p.description}>{p.description}</div>}
                         {!p.active && <span className="text-[10px] font-semibold text-amber-700">No activo en web</span>}
                         {!!p.specsPending?.length && <span className="text-[10px] font-semibold text-amber-600" title={`Pendiente: ${p.specsPending.join(', ')}`}>Datos estimados</span>}
+                      </div>
+                      <div className="flex shrink-0 flex-col items-end gap-0.5">
+                        {p.lpr && <span className="rounded bg-sky-100 px-1.5 text-[10px] font-semibold text-sky-800" title="Según su ficha web lee matrículas">Lee matrículas</span>}
+                        {!!p.channels?.length && <span className="rounded bg-teal-100 px-1.5 text-[10px] font-semibold text-teal-800" title="Graba varios canales">{p.channels.length + 1} CH</span>}
                       </div>
                       {onMap.has(p.id) && <span className="rounded bg-blue-100 px-1.5 text-[10px] font-semibold text-blue-800">En mapa</span>}
                       {!readOnly && (

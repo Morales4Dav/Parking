@@ -14,5 +14,5 @@ export const CATEGORIES_FOR: Record<ProjectType, Category[]> = {
   generico: ['ip', 'ptz', 'termica', 'lpr'],
   cctv: ['ip', 'ptz', 'termica'],
   perimetral: ['termica', 'ip', 'ptz'],
-  lpr: ['lpr', 'ip'],
+  lpr: ['lpr', 'ip', 'ptz'],
 };

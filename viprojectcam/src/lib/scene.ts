@@ -2,8 +2,59 @@ import type { Feature, FeatureCollection, Geometry } from 'geojson';
 import type { CameraProduct, Floor, LatLng, PlacedCamera, Project } from '../types';
 import { analyticsRange, type AnalyticsResult } from './analytics';
 import { productFor } from '../data/catalog';
-import { cameraOptics, doriLevelAt, fractionAbove, ppmAt, DORI_COLOR, type CameraOptics } from './optics';
+import { cameraOptics, doriLevelAt, fractionAbove, ppmAt, DORI_COLOR, PERSON_HEIGHT_M, type CameraOptics } from './optics';
 import { coneRing, dest, distM, isObstructed, rayWallDistance, sectorRing, toPos, wallShadow } from './geo';
+import { channelCamera, channelLabel, channelProduct } from './channels';
+import { elevationAt, rayHit, terrainRay, type TerrainRay } from './terrain';
+import { coverTargetM } from './blindCover';
+
+type ProjectCtx = Pick<Project, 'analytics'> & Partial<Pick<Project, 'terrain' | 'base'>>;
+const terrainOn = (p?: ProjectCtx) => !!p && p.base === 'mapa' && p.terrain !== false;
+
+export interface TerrainInfo {
+  /** Altura del suelo al pie de la cámara sobre el nivel del mar (m). */
+  groundM: number;
+  /** Perfil en el eje de la cámara (relativo al pie). */
+  ray: TerrainRay;
+  /** Zona ciega y alcance si el suelo fuera llano (para comparar). */
+  flatBlindM: number;
+  flatFarM: number;
+  /** Distancia desde la que una loma tapa a una persona en el eje (si pasa antes del alcance). */
+  hiddenFromM?: number;
+}
+
+const interpG = (ray: TerrainRay, d: number) => {
+  for (let k = 0; k < ray.d.length; k++) if (ray.d[k] >= d) return ray.g[k];
+  return ray.g[ray.g.length - 1] ?? 0;
+};
+
+/** Ajusta inclinación automática, zona ciega y alcance al relieve real en el eje de la cámara. */
+export function terrainOptics(cam: PlacedCamera, o: CameraOptics): { optics: CameraOptics; info: TerrainInfo } | null {
+  const g0 = elevationAt(cam.position);
+  if (g0 == null) return null;
+  const maxM = Math.min(Math.max(o.dori.D, 40) * 1.3, 5000);
+  const eye = cam.heightM;
+  const ray = terrainRay(cam.position, g0, eye, cam.bearingDeg, maxM);
+  if (!ray || !ray.d.length) return null;
+  let optics = o;
+  if (o.usesTilt) {
+    let tilt = o.tiltDeg;
+    if (o.tiltAuto) {
+      const D = Math.min(o.dori.D, maxM);
+      const drop = eye - interpG(ray, D) - PERSON_HEIGHT_M;
+      tilt = Math.max(-30, Math.min(89, (Math.atan(drop / Math.max(D, 1)) * 180) / Math.PI + o.vfovDeg / 2));
+    }
+    const lower = tilt + o.vfovDeg / 2;
+    const blindM = lower >= 90 ? 0 : Math.min(rayHit(ray, eye, lower), maxM);
+    const farM = rayHit(ray, eye, tilt - o.vfovDeg / 2);
+    optics = { ...o, tiltDeg: tilt, blindM, farM, reachM: Math.min(o.dori.D, farM) };
+  }
+  const k = ray.visible.findIndex((v, i) => !v && ray.d[i] > optics.blindM && ray.d[i] < optics.reachM);
+  return {
+    optics,
+    info: { groundM: g0, ray, flatBlindM: o.blindM, flatFarM: o.farM, hiddenFromM: k >= 0 ? ray.d[k] : undefined },
+  };
+}
 
 export interface CameraState {
   cam: PlacedCamera;
@@ -26,6 +77,47 @@ export interface CameraState {
   shownLevel?: 'D' | 'O' | 'R' | 'I';
   /** Alcance con la analítica que lleve (la propia o la del proyecto). */
   analytics: AnalyticsResult | null;
+  /** Relieve del terreno (si el proyecto lo usa y ya está descargado). */
+  terrain: TerrainInfo | null;
+}
+
+/**
+ * Cámara del ángulo ciego: su inclinación se recalcula con la zona ciega real de la principal (con relieve)
+ * para que el borde superior de su imagen llegue un poco más allá.
+ */
+function coverCamera(cam: PlacedCamera, product: CameraProduct, floor: Floor, project?: ProjectCtx): PlacedCamera {
+  const parent = floor.devices.find((d) => d.id === cam.parentId);
+  const ps = parent && !parent.parentId ? cameraState(parent, floor, project) : null;
+  if (!ps) return cam;
+  const need = coverTargetM(ps.optics.blindM);
+  const vfov = cameraOptics(product, { ...cam, tiltAuto: false, tiltDeg: 0 }).vfovDeg;
+  let drop = cam.heightM;
+  if (ps.terrain) {
+    const ray = terrainRay(cam.position, ps.terrain.groundM, cam.heightM, cam.bearingDeg, need * 1.05 + 2);
+    if (ray) drop = cam.heightM - interpG(ray, need);
+  }
+  const upper = (Math.atan(Math.max(drop, 0.1) / need) * 180) / Math.PI;
+  const tiltDeg = upper + vfov >= 90 ? 90 - vfov / 2 : upper + vfov / 2;
+  return { ...cam, tiltAuto: false, tiltDeg };
+}
+
+export interface ChannelState {
+  index: number;
+  label: string;
+  st: CameraState;
+  hidden: boolean;
+}
+
+/** Canales extra de una cámara de 2 canales, como cámaras virtuales en el mismo poste. */
+export function channelStates(main: CameraState, floor: Floor, project?: ProjectCtx): ChannelState[] {
+  const p = main.product;
+  // La térmica del ángulo ciego solo aporta su canal térmico (su canal visible no se dibuja)
+  if (!p.channels?.length || main.cam.parentId) return [];
+  return p.channels.map((_, i) => {
+    const cp = channelProduct(p, i);
+    const cc = channelCamera(main.cam, p, i, main.optics.tiltDeg);
+    return { index: i, label: channelLabel(p, i), st: cameraState(cc, floor, project, cp)!, hidden: !!main.cam.channels?.[i]?.hidden };
+  });
 }
 
 /**
@@ -64,10 +156,13 @@ export function shownRange(cam: PlacedCamera, optics: CameraOptics): { shownM: n
   return { shownM: max };
 }
 
-export function cameraState(cam: PlacedCamera, floor: Floor, project?: Pick<Project, 'analytics'>): CameraState | null {
-  const product = productFor(cam);
+export function cameraState(cam0: PlacedCamera, floor: Floor, project?: ProjectCtx, productOverride?: CameraProduct): CameraState | null {
+  const product = productOverride ?? productFor(cam0);
   if (!product) return null;
-  const optics = cameraOptics(product, cam);
+  const cam = cam0.parentId ? coverCamera(cam0, product, floor, project) : cam0;
+  let optics = cameraOptics(product, cam);
+  const tr = terrainOn(project) ? terrainOptics(cam, optics) : null;
+  if (tr) optics = tr.optics;
   const targetDistM = cam.targetDistanceM ?? Math.max(1, Math.min(optics.dori.R, optics.reachM) * 1.2);
   const targetBearing = cam.targetBearingDeg ?? cam.bearingDeg;
   const targetPos = dest(cam.position, targetDistM, targetBearing);
@@ -88,7 +183,8 @@ export function cameraState(cam: PlacedCamera, floor: Floor, project?: Pick<Proj
     inFov,
     outReason: inFov ? undefined : off > optics.hfovDeg / 2 + 0.01 ? 'fuera del ángulo' : targetDistM < optics.blindM ? 'zona ciega' : 'más allá del alcance',
     sky: skyInImage(cam, optics, floor),
-    analytics: analyticsRange(cam, product, optics, project),
+    analytics: productOverride ? null : analyticsRange(cam, product, optics, project),
+    terrain: tr?.info ?? null,
     ...shownRange(cam, optics),
   };
 }
@@ -111,7 +207,7 @@ export interface SceneOptions {
   ciega: boolean;
   sombras: boolean;
   analitica?: boolean;
-  project?: Pick<Project, 'analytics'>;
+  project?: ProjectCtx;
   selectedId?: string | null;
   /** En el informe: la cámara protagonista; el resto se atenúa. */
   focusId?: string | null;
@@ -129,22 +225,20 @@ export function buildScene(floor: Floor, o: SceneOptions) {
   const ptzRing: Feature[] = [];
   const analyticsEdge: Feature[] = [];
   const states: CameraState[] = [];
+  const channels: CameraState[] = [];
 
-  for (const cam of floor.devices) {
-    const st = cameraState(cam, floor, o.project);
-    if (!st) continue;
-    states.push(st);
-    const { optics: op } = st;
-    const dim = o.focusId ? (o.focusId === cam.id ? 1 : 0.25) : o.selectedId && o.selectedId !== cam.id ? 0.7 : 1;
-    const opacity = (o.selectedId === cam.id || o.focusId === cam.id ? 0.42 : 0.3) * dim;
+  const drawCone = (st: CameraState, dim: number, highlighted: boolean, extra: Record<string, unknown>) => {
+    const { cam, optics: op } = st;
+    const props = { cam: extra.owner ?? cam.id, ...extra };
+    const opacity = (highlighted ? 0.42 : 0.3) * dim * (extra.ch != null ? 0.75 : 1);
     const reach = st.shownM;
     const b = cam.bearingDeg;
     const h = op.hfovDeg;
 
     // PTZ: círculo de 360° con el alcance del IR (o, sin dato, la detección a zoom máximo) y el haz con el zoom actual
-    if (st.product.category === 'ptz' || st.product.form === 'ptz') {
+    if ((st.product.category === 'ptz' || st.product.form === 'ptz') && extra.ch == null) {
       const ringM = st.product.irM ?? op.dori.D;
-      ptzRing.push(poly(sectorRing(cam.position, 0, ringM, 0, 360, 96), { cam: cam.id, opacity: dim, radius: ringM }));
+      ptzRing.push(poly(sectorRing(cam.position, 0, ringM, 0, 360, 96), { ...props, opacity: dim, radius: ringM }));
     }
 
     if (o.dori) {
@@ -155,34 +249,80 @@ export function buildScene(floor: Floor, o: SceneOptions) {
         [0, op.dori.I, DORI_COLOR.I],
       ];
       for (const [r0, r1, color] of edges) {
-        const a = Math.max(r0, o.ciega ? op.blindM : 0);
+        const a0 = Math.max(r0, o.ciega ? op.blindM : 0);
         const z = Math.min(r1, reach);
-        if (z - a > 0.05) bands.push(poly(coneRing(cam.position, a, z, b, h), { color, opacity, cam: cam.id }));
+        if (z - a0 > 0.05) bands.push(poly(coneRing(cam.position, a0, z, b, h), { ...props, color, opacity }));
       }
     }
-    outlines.push(line(coneRing(cam.position, 0, reach, b, h), { cam: cam.id, opacity: dim, selected: o.selectedId === cam.id }));
+    outlines.push(line(coneRing(cam.position, 0, reach, b, h), { ...props, opacity: dim, selected: highlighted, sub: extra.ch != null }));
     if (op.reachM < op.dori.D - 0.5 && reach >= op.reachM - 0.01) {
       // Alcance de detección que la inclinación no deja aprovechar: contorno discontinuo
       const arc = sectorRing(cam.position, op.dori.D, op.dori.D + 0.001, b - h / 2, b + h / 2).slice(0, -1);
-      clipped.push(line(arc.slice(0, Math.floor(arc.length / 2)), { cam: cam.id, opacity: dim }));
+      clipped.push(line(arc.slice(0, Math.floor(arc.length / 2)), { ...props, opacity: dim }));
     }
 
-    if (o.ciega && op.blindM > 0.05) blind.push(poly(coneRing(cam.position, 0, Math.min(op.blindM, reach), b, h), { cam: cam.id, opacity: dim }));
+    if (o.ciega && op.blindM > 0.05) blind.push(poly(coneRing(cam.position, 0, Math.min(op.blindM, reach), b, h), { ...props, opacity: dim }));
 
-    if (o.ir && op.irM) {
+    if (o.ir && op.irM && extra.ch == null) {
       const arc = sectorRing(cam.position, op.irM, op.irM + 0.001, b - h / 2, b + h / 2).slice(0, -1);
       const half = Math.floor(arc.length / 2);
-      ir.push(line(arc.slice(0, half), { cam: cam.id, opacity: dim }));
+      ir.push(line(arc.slice(0, half), { ...props, opacity: dim }));
     }
 
     if (o.sombras && floor.walls.length) {
       const cone = coneRing(cam.position, 0, reach, b, h);
       for (const w of floor.walls) {
         const sh = wallShadow(cam.position, w, reach, cone);
-        if (sh) shadows.push({ ...sh, properties: { cam: cam.id, opacity: dim } } as Feature);
+        if (sh) shadows.push({ ...sh, properties: { ...props, opacity: dim } } as Feature);
       }
     }
+    if (o.sombras && st.terrain) terrainShadows(st, props, dim);
+  };
 
+  /** Zonas del haz que tapa el relieve (una persona de 1,8 m no se ve): se muestrean 12 rayos. */
+  const terrainShadows = (st: CameraState, props: Record<string, unknown>, dim: number) => {
+    const { cam, optics: op, terrain } = st;
+    if (!terrain) return;
+    const N = 12;
+    const step = op.hfovDeg / N;
+    for (let j = 0; j < N; j++) {
+      const a = cam.bearingDeg - op.hfovDeg / 2 + step * (j + 0.5);
+      const ray = terrainRay(cam.position, terrain.groundM, cam.heightM, a, st.shownM);
+      if (!ray) return;
+      let start = -1;
+      for (let k = 0; k <= ray.d.length; k++) {
+        const hid = k < ray.d.length && !ray.visible[k] && ray.d[k] >= op.blindM;
+        if (hid && start < 0) start = k;
+        if (!hid && start >= 0) {
+          const d0 = ray.d[start];
+          const d1 = k < ray.d.length ? ray.d[k] : st.shownM;
+          if (d1 - d0 > 1) shadows.push(poly(sectorRing(cam.position, d0, d1, a - step / 2, a + step / 2, 3), { ...props, opacity: dim, relieve: true }));
+          start = -1;
+        }
+      }
+    }
+  };
+
+  for (const cam of floor.devices) {
+    const st = cameraState(cam, floor, o.project);
+    if (!st) continue;
+    states.push(st);
+    const focus = o.focusId ?? null;
+    const sel = o.selectedId;
+    const isSel = sel === cam.id || (!!cam.parentId && sel === cam.parentId);
+    const dim = focus ? (focus === cam.id || focus === cam.parentId ? 1 : 0.25) : sel && !isSel ? 0.7 : 1;
+    drawCone(st, dim, isSel || focus === cam.id, {});
+
+    for (const ch of channelStates(st, floor, o.project)) {
+      if (ch.hidden) continue;
+      channels.push(ch.st);
+      drawCone(ch.st, dim, isSel || focus === cam.id, { owner: cam.id, ch: ch.index });
+    }
+
+    const reach = st.shownM;
+    const { optics: op } = st;
+    const b = cam.bearingDeg;
+    const h = op.hfovDeg;
     const aR = st.analytics ? Math.min(st.analytics.reachM, reach) : 0;
     if (o.analitica !== false && st.analytics && aR > op.blindM + 0.5) {
       const a0 = o.ciega ? op.blindM : 0;
@@ -191,7 +331,7 @@ export function buildScene(floor: Floor, o: SceneOptions) {
       analyticsEdge.push(line(arc.slice(0, Math.floor(arc.length / 2)), { cam: cam.id, opacity: dim }));
     }
 
-    if (o.selectedId === cam.id || o.focusId === cam.id) {
+    if (sel === cam.id || focus === cam.id) {
       targets.push(line([toPos(cam.position), toPos(st.targetPos)], { obstructed: st.obstructed }));
     }
   }
@@ -214,6 +354,7 @@ export function buildScene(floor: Floor, o: SceneOptions) {
 
   return {
     states,
+    channels,
     bands: fc(bands),
     blind: fc(blind),
     outlines: fc(outlines),

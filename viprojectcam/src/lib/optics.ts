@@ -233,7 +233,7 @@ export function cameraOptics(p: CameraProduct, cam: PlacedCamera): CameraOptics 
   let hfovSource: Source = cam.hfovOverrideDeg != null ? 'calculado' : p.sources.hfov ?? 'ficha';
   if (!atMin && !atMax && cam.hfovOverrideDeg == null) hfovSource = 'calculado';
 
-  const pxH = isThermal ? p.thermal!.w : p.resolution.w;
+  const pxH0 = isThermal ? p.thermal!.w : p.resolution.w;
 
   let dori: DORI;
   let doriSource: Source;
@@ -256,11 +256,20 @@ export function cameraOptics(p: CameraProduct, cam: PlacedCamera): CameraOptics 
     doriSource = 'calculado';
   } else {
     const sw = cam.hfovOverrideDeg == null ? sensorWidthOf(p) : null;
-    dori = sw ? doriFromSensor(focal, pxH, sw.mm) : computeDori(pxH, hfov);
+    dori = sw ? doriFromSensor(focal, pxH0, sw.mm) : computeDori(pxH0, hfov);
     doriSource = 'calculado';
   }
 
   const vf = vfovFor(p, hfov, focal);
+  let pxH = pxH0;
+  if (cam.corridor) {
+    // Modo pasillo: la imagen va girada 90°; el ángulo vertical pasa a ser el ancho del haz.
+    // La densidad de píxeles (px por grado) no cambia, así que el DORI tampoco.
+    const h0 = hfov;
+    hfov = vf.deg;
+    vf.deg = h0;
+    pxH = isThermal ? p.thermal!.h : p.resolution.h;
+  }
   const tiltAuto = usesTilt && cam.tiltAuto !== false;
   const tiltDeg = !usesTilt ? 0 : tiltAuto ? autoTiltDeg(cam.heightM, vf.deg, dori.D) : cam.tiltDeg ?? 0;
   let blindM = 0;

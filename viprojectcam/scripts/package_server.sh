@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Empaqueta la app para el servidor: compila (modo servidor) y junta servidor + app + catálogo.
-#   bash scripts/package_server.sh [salida.tar.gz]
+#   ADMIN_EMAILS=nombre@visiotechsecurity.com bash scripts/package_server.sh [salida.tar.gz]
+# Con ADMIN_EMAILS, el fichero del servicio del paquete ya lleva el administrador (no se guarda en el repositorio).
 # El paquete lleva el catálogo interno (data/catalog.json): no publicarlo.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -10,6 +11,9 @@ TMP="$(mktemp -d)"
 mkdir -p "$TMP/viprojectcam/data"
 cp -r dist server "$TMP/viprojectcam/"
 rm -rf "$TMP/viprojectcam/server/data"
+if [ -n "${ADMIN_EMAILS:-}" ]; then
+  sed -i "s|^Environment=ADMIN_EMAILS=.*|Environment=ADMIN_EMAILS=${ADMIN_EMAILS}|" "$TMP/viprojectcam/server/viprojectcam.service"
+fi
 if [ -f src/data/catalog.local.json ]; then
   cp src/data/catalog.local.json "$TMP/viprojectcam/data/catalog.json"
 else
