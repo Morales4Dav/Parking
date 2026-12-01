@@ -43,6 +43,7 @@ export function analyticsRange(
   product: CameraProduct,
   optics: CameraOptics,
   project?: Pick<Project, 'analytics'>,
+  list: AnalyticsProduct[] = ANALYTICS,
 ): AnalyticsResult | null {
   const r = resolveAnalytics(cam, product, project);
   if (!r.id) return null;
@@ -50,7 +51,7 @@ export function analyticsRange(
     if (!r.manualM || r.manualM <= 0) return null;
     return { rangeM: r.manualM, reachM: Math.min(r.manualM, optics.farM), method: 'manual', fromProject: false };
   }
-  const a = analyticsById(r.id);
+  const a = analyticsById(r.id, list);
   if (!a?.ref || a.kind !== kindOf(product)) return null;
   let rangeM: number;
   let pxRequired: number | undefined;

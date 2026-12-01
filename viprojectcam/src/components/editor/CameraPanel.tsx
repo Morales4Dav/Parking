@@ -227,7 +227,8 @@ function AnalyticsSection({ cs, readOnly, onChange }: {
 }) {
   const project = useOpenProject();
   const { cam, product: p, analytics: a } = cs;
-  const choice = cam.analytics?.choice ?? 'proyecto';
+  const raw = cam.analytics?.choice ?? 'proyecto';
+  const choice = ['proyecto', 'ninguna', 'manual'].includes(raw) ? raw : analyticsById(raw)?.id ?? raw;
   const projId = kindOf(p) === 'termica' ? project?.analytics?.thermalId : project?.analytics?.visibleId;
   const projA = analyticsById(projId);
   const compatible = compatibleAnalytics(p);

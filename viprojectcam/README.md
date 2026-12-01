@@ -59,7 +59,7 @@ Las fichas verificadas de `specs-verified.json` siempre mandan.
 | Presupuesto (solo cámaras, sin precios), unidades editables → Excel | ✅ |
 | Informe PDF A4 apaisado: plano general + resumen + una página por cámara con su recorte | ✅ |
 | Usuarios simulados, roles, compartir con usuario/equipo (ver/editar), solo lectura | ✅ |
-| Analíticas: el proyecto elige la de térmicas y visibles (Davantis…), cada cámara puede cambiarla; alcance en banda morada | ✅ |
+| Analíticas: el proyecto elige la de térmicas y visibles (Davantis Daview…), cada cámara puede cambiarla; alcance en banda morada | ✅ (faltan fichas) |
 | Asistentes perímetro/LPR, 3D, DWG/DXF, precios, multiplanta, cableado, grabación | Fase 2 |
 
 ## Estructura
@@ -86,10 +86,10 @@ src/
 - **Nivel DORI del objetivo** según las bandas (ficha o calculadas); los px/m mostrados y el desenfoque son siempre calculados.
 - **Tiradores de ángulo** solo en varifocales/motorizadas (en una lente fija el ángulo no cambia).
 - **Térmicas**: se dibujan con los alcances Johnson (persona) y aviso de "no prometer Johnson".
-- **Analíticas** (`src/data/analytics.ts`): de la referencia del fabricante (cámara + lente → distancia) se deduce
-  cuántos px de alto necesita una persona de 1,8 m (Davantis DFUSION /3 ≈ 15 px) y con eso se calcula el alcance de
-  cualquier térmica del plano. Visibles: se escala la referencia por el ángulo de la cámara. Xtralis y Videologic,
-  pendientes de ficha.
+- **Analíticas** (`src/data/analytics.ts`): Davantis **Daview** (no se distribuye DFUSION), Xtralis y Videologic,
+  pendientes de ficha. Con la referencia del fabricante (cámara + lente → distancia) se deduce cuántos px de alto
+  necesita una persona de 1,8 m y con eso se calcula el alcance de cualquier térmica del plano; visibles, escalando
+  por el ángulo. Mientras no haya ficha se puede poner el alcance a mano en cada cámara.
 - **Calibración**: el punto P1 queda fijo en el mapa al reescalar. La comparación con el satélite (aviso > 3 %) se muestra; en la primera calibración es orientativa porque el plano aún no está situado.
 - **Excel**: se usa `xlsx@0.18.5` de npm solo para escribir (el CDN oficial de SheetJS no era accesible). Cambiar a la versión del CDN o a ExcelJS antes de producción.
 - El presupuesto lista **solo cámaras IP** (sin soportes, cajas, grabadores, switch ni licencias).

@@ -22,22 +22,26 @@ export interface AnalyticsProduct {
   };
 }
 
+/**
+ * Analíticas que distribuye Visiotech. Las que no tienen `ref` aparecen como «sin datos» hasta tener su ficha
+ * (cámara de referencia + distancia de detección de persona). No se reutilizan datos de otros productos.
+ */
 export const ANALYTICS: AnalyticsProduct[] = [
-  {
-    id: 'davantis-dfusion3-t', vendor: 'Davantis', product: 'DFUSION /3', kind: 'termica',
-    ref: { px: 384, hfovDeg: 8, lensMm: 35, rangeM: 320, blindM: 39, cameraHeightM: 4, conditions: 'persona 1,8 m, cámara a 4 m, ΔT 2 °C' },
-  },
-  {
-    id: 'davantis-dfusion3pro-t', vendor: 'Davantis', product: 'DFUSION /3 PRO', kind: 'termica',
-    ref: { px: 640, hfovDeg: 6, lensMm: 100, rangeM: 555, blindM: 42 },
-  },
-  {
-    id: 'davantis-dfusion3-v', vendor: 'Davantis', product: 'DFUSION /3 (visible)', kind: 'visible',
-    ref: { hfovDeg: 35, lensMm: 8, rangeM: 62, blindM: 10, cameraHeightM: 4, conditions: 'cámara a 4 m' },
-  },
+  { id: 'davantis-daview-t', vendor: 'Davantis', product: 'Daview', kind: 'termica' },
+  { id: 'davantis-daview-v', vendor: 'Davantis', product: 'Daview (visible)', kind: 'visible' },
   { id: 'xtralis-t', vendor: 'Xtralis', product: 'Pendiente de ficha', kind: 'termica' },
   { id: 'videologic-t', vendor: 'Videologic', product: 'Pendiente de ficha', kind: 'termica' },
 ];
 
-export const analyticsById = (id?: string) => ANALYTICS.find((a) => a.id === id);
+/** Ids antiguos (DFUSION, que no se distribuye) → Daview, para proyectos guardados antes del cambio. */
+const RENAMED: Record<string, string> = {
+  'davantis-dfusion3-t': 'davantis-daview-t',
+  'davantis-dfusion3pro-t': 'davantis-daview-t',
+  'davantis-dfusion3-v': 'davantis-daview-v',
+};
+
+export const analyticsById = (id?: string, list: AnalyticsProduct[] = ANALYTICS) => {
+  const key = id && RENAMED[id] ? RENAMED[id] : id;
+  return list.find((a) => a.id === key);
+};
 export const analyticsLabel = (a: AnalyticsProduct) => `${a.vendor} ${a.product}`;

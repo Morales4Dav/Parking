@@ -8,7 +8,7 @@ import { mapRef } from '../../lib/mapRef';
 import { fmtM, distM } from '../../lib/geo';
 import { rulerLength } from '../../lib/scene';
 import CameraPanel from './CameraPanel';
-import { ANALYTICS, analyticsLabel } from '../../data/analytics';
+import { ANALYTICS, analyticsById, analyticsLabel } from '../../data/analytics';
 import { kindOf } from '../../lib/analytics';
 import { Section, Slider } from './ui';
 
@@ -198,7 +198,7 @@ function AnalyticsProjectSection({ project, floor, readOnly }: { project: Projec
   const sel = (k: 'thermalId' | 'visibleId', kind: 'termica' | 'visible', label: string, n: number) => (
     <label className="mb-3 block">
       <span className="label">{label} <span className="font-normal text-slate-400">({n} en el plano)</span></span>
-      <select className="input" disabled={readOnly} value={project.analytics?.[k] ?? ''} onChange={(e) => set(k, e.target.value)}>
+      <select className="input" disabled={readOnly} value={analyticsById(project.analytics?.[k])?.id ?? ''} onChange={(e) => set(k, e.target.value)}>
         <option value="">No llevan analítica</option>
         {ANALYTICS.filter((a) => a.kind === kind).map((a) => (
           <option key={a.id} value={a.id}>{analyticsLabel(a)}{a.ref ? '' : ' (sin datos)'}</option>
