@@ -18,6 +18,10 @@ export interface CameraState {
   inFov: boolean;
   /** Porcentaje de imagen con cielo: sobre suelo llano y teniendo en cuenta los muros más altos que la cámara. */
   sky: { flatPct: number; withWallsPct: number; blockedByWalls: boolean } | null;
+  /** Radio del haz que se dibuja: el alcance máximo o el recorte elegido con el tirador. */
+  shownM: number;
+  /** Banda DORI a la que está enganchado el recorte (si lo está). */
+  shownLevel?: 'D' | 'O' | 'R' | 'I';
   /** Alcance con la analítica que lleve (la propia o la del proyecto). */
   analytics: AnalyticsResult | null;
 }
@@ -49,6 +53,15 @@ export function skyInImage(cam: PlacedCamera, optics: CameraOptics, floor: Floor
   return { flatPct: flat * 100, withWallsPct: (sum / N) * 100, blockedByWalls: blocked };
 }
 
+/** Radio dibujado: nunca más allá del alcance máximo con el zoom actual. */
+export function shownRange(cam: PlacedCamera, optics: CameraOptics): { shownM: number; shownLevel?: 'D' | 'O' | 'R' | 'I' } {
+  const r = cam.displayRange;
+  const max = optics.reachM;
+  if (r?.level) return { shownM: Math.min(optics.dori[r.level], max), shownLevel: optics.dori[r.level] <= max ? r.level : undefined };
+  if (r?.m) return { shownM: Math.max(1, Math.min(r.m, max)) };
+  return { shownM: max };
+}
+
 export function cameraState(cam: PlacedCamera, floor: Floor, project?: Pick<Project, 'analytics'>): CameraState | null {
   const product = productById(cam.productId);
   if (!product) return null;
@@ -73,6 +86,7 @@ export function cameraState(cam: PlacedCamera, floor: Floor, project?: Pick<Proj
     inFov,
     sky: skyInImage(cam, optics, floor),
     analytics: analyticsRange(cam, product, optics, project),
+    ...shownRange(cam, optics),
   };
 }
 
@@ -119,7 +133,7 @@ export function buildScene(floor: Floor, o: SceneOptions) {
     const { optics: op } = st;
     const dim = o.focusId ? (o.focusId === cam.id ? 1 : 0.25) : o.selectedId && o.selectedId !== cam.id ? 0.7 : 1;
     const opacity = (o.selectedId === cam.id || o.focusId === cam.id ? 0.42 : 0.3) * dim;
-    const reach = op.reachM;
+    const reach = st.shownM;
     const b = cam.bearingDeg;
     const h = op.hfovDeg;
 
@@ -137,7 +151,7 @@ export function buildScene(floor: Floor, o: SceneOptions) {
       }
     }
     outlines.push(line(coneRing(cam.position, 0, reach, b, h), { cam: cam.id, opacity: dim, selected: o.selectedId === cam.id }));
-    if (reach < op.dori.D - 0.5) {
+    if (op.reachM < op.dori.D - 0.5 && reach >= op.reachM - 0.01) {
       // Alcance de detección que la inclinación no deja aprovechar: contorno discontinuo
       const arc = sectorRing(cam.position, op.dori.D, op.dori.D + 0.001, b - h / 2, b + h / 2).slice(0, -1);
       clipped.push(line(arc.slice(0, Math.floor(arc.length / 2)), { cam: cam.id, opacity: dim }));
@@ -159,10 +173,11 @@ export function buildScene(floor: Floor, o: SceneOptions) {
       }
     }
 
-    if (o.analitica !== false && st.analytics && st.analytics.reachM > op.blindM + 0.5) {
+    const aR = st.analytics ? Math.min(st.analytics.reachM, reach) : 0;
+    if (o.analitica !== false && st.analytics && aR > op.blindM + 0.5) {
       const a0 = o.ciega ? op.blindM : 0;
-      analytics.push(poly(coneRing(cam.position, a0, st.analytics.reachM, b, h), { cam: cam.id, opacity: 0.28 * dim }));
-      const arc = sectorRing(cam.position, st.analytics.reachM, st.analytics.reachM + 0.001, b - h / 2, b + h / 2).slice(0, -1);
+      analytics.push(poly(coneRing(cam.position, a0, aR, b, h), { cam: cam.id, opacity: 0.28 * dim }));
+      const arc = sectorRing(cam.position, aR, aR + 0.001, b - h / 2, b + h / 2).slice(0, -1);
       analyticsEdge.push(line(arc.slice(0, Math.floor(arc.length / 2)), { cam: cam.id, opacity: dim }));
     }
 
@@ -210,7 +225,7 @@ export function sceneBounds(states: CameraState[], ids?: string[]): [[number, nu
   for (const s of states) {
     if (ids && !ids.includes(s.cam.id)) continue;
     pts.push(s.cam.position);
-    const r = s.optics.reachM;
+    const r = s.shownM;
     const { bearingDeg: b } = s.cam;
     const h = s.optics.hfovDeg;
     for (const a of [b - h / 2, b - h / 4, b, b + h / 4, b + h / 2]) pts.push(dest(s.cam.position, r, a));

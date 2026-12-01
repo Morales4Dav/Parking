@@ -3,6 +3,7 @@ import seed from '../data/specs-verified.json';
 import type { CameraProduct } from '../types';
 const CATALOG = seed as unknown as CameraProduct[];
 import type { PlacedCamera } from '../types';
+import { shownRange } from './scene';
 import {
   blindZone, blurFace, fractionAbove, blurPlate, cameraOptics, cardinal, computeDori, distanceForPpm,
   doriFromSensor, doriLevelAt, focalForHfov, hfovFromSensor, hfovAtFocal, lensFromReference, ppmAt, sceneWidth,
@@ -98,6 +99,17 @@ describe('zoom e inclinación (fallo de las teles)', () => {
     const b = cameraOptics(cams[0], cam('x', { focalMm: 10 }));
     expect(b.reachM).toBeGreaterThan(a.reachM);
   });
+});
+
+describe('recorte del haz con el tirador', () => {
+  const p = CATALOG.find((x) => x.id === 'DS-2CD2143G2-I(2.8MM)')!;
+  const st = (displayRange?: PlacedCamera['displayRange']) => {
+    const c = cam('x', { displayRange });
+    return shownRange(c, cameraOptics(p, c));
+  };
+  it('sin recorte: alcance completo', () => expect(st().shownM).toBe(67));
+  it('enganchado a reconocimiento: 13 m', () => expect(st({ level: 'R' })).toEqual({ shownM: 13, shownLevel: 'R' }));
+  it('nunca más allá del máximo', () => expect(st({ m: 500 }).shownM).toBe(67));
 });
 
 describe('lentes', () => {

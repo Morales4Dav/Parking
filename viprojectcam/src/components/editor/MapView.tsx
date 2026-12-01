@@ -596,21 +596,34 @@ function cameraMarkers(cs: CameraState, selected: boolean, editable: boolean, to
     },
   ];
   if (!selected) return out;
-  const r = Math.max(optics.reachM * 0.6, 2);
   if (canMove) {
+    // Tirador de alcance: se desliza por el eje del haz (sin pasar del máximo con el zoom actual) y se
+    // engancha a las distancias DORI. Doble clic: alcance completo. El giro se hace arrastrando el haz.
+    const LBL: Record<string, string> = { D: 'Detección', O: 'Observación', R: 'Reconocimiento', I: 'Identificación' };
+    const tag = cs.shownLevel ? `${LBL[cs.shownLevel]} ${fmtM(cs.shownM, 0)}` : cs.shownM >= optics.reachM - 0.01 ? `Máx. ${fmtM(cs.shownM, 0)}` : fmtM(cs.shownM, 0);
     out.push({
-      key: `rot:${cam.id}`,
-      at: dest(cam.position, r, cam.bearingDeg),
-      html: '<div class="handle" title="Girar"></div>',
+      key: `rng:${cam.id}`,
+      at: dest(cam.position, cs.shownM, cam.bearingDeg),
+      html: `<div class="handle" title="Arrastra por el eje para mostrar menos alcance (doble clic: completo)"></div><div class="map-tag light" style="position:absolute;left:10px;top:-28px">${tag}</div>`,
       draggable: true,
-      onDrag: (p) => st.updateCamera(cam.id, { bearingDeg: Math.round(bearingDeg(cam.position, p)), targetBearingDeg: undefined }),
+      onDrag: (p) => {
+        const max = optics.reachM;
+        const along = distM(cam.position, p) * Math.cos((angleDiff(cam.bearingDeg, bearingDeg(cam.position, p)) * Math.PI) / 180);
+        const d = Math.max(1, Math.min(max, along));
+        const tol = Math.max(1, max * 0.04);
+        if (max - d < tol) return st.updateCamera(cam.id, { displayRange: undefined });
+        const lvl = (['I', 'R', 'O', 'D'] as const).find((k) => optics.dori[k] < max && Math.abs(optics.dori[k] - d) < tol);
+        st.updateCamera(cam.id, { displayRange: lvl ? { level: lvl } : { m: Math.round(d * 10) / 10 } });
+      },
+      onDragEnd: () => st.updateCamera(cam.id, {}), // fuerza a recolocar el tirador sobre el eje
+      onDblClick: () => st.updateCamera(cam.id, { displayRange: undefined }),
     });
     const vari = product.lens.maxMm > product.lens.minMm;
     if (vari) {
       for (const side of [-1, 1]) {
         out.push({
           key: `ap:${cam.id}:${side}`,
-          at: dest(cam.position, optics.reachM, cam.bearingDeg + (side * optics.hfovDeg) / 2),
+          at: dest(cam.position, cs.shownM, cam.bearingDeg + (side * optics.hfovDeg) / 2),
           html: '<div class="handle square" title="Abrir / cerrar ángulo (focal)"></div>',
           draggable: true,
           onDrag: (p) => {

@@ -5,8 +5,10 @@ export default function TargetSim({ ppm, inIr, obstructed, outOfView }: { ppm: n
   const bf = blurFace(ppm);
   const bp = blurPlate(ppm);
   const night = `grayscale(1) brightness(${inIr ? 1.1 : 0.15}) contrast(1.1)`;
+  // De noche la matrícula (retrorreflectante) devuelve el IR: fondo muy blanco, caracteres oscuros y el resto oscuro.
+  const plateNight = `grayscale(1) brightness(${inIr ? 1.15 : 0.12}) contrast(${inIr ? 1.6 : 1})`;
   const tile = (label: string, content: JSX.Element, filter: string, dark = false) => (
-    <div className={`relative h-28 overflow-hidden rounded-lg ${dark ? 'bg-slate-800' : 'bg-slate-200'}`}>
+    <div className={`relative h-24 overflow-hidden rounded-lg ${dark ? 'bg-slate-800' : 'bg-slate-200'}`}>
       <div className="h-full w-full" style={{ filter }}>{content}</div>
       <span className="absolute bottom-1 left-1 rounded bg-navy/90 px-1.5 text-[10px] font-semibold text-white">{label}</span>
       {(obstructed || outOfView) && (
@@ -35,14 +37,23 @@ export default function TargetSim({ ppm, inIr, obstructed, outOfView }: { ppm: n
       <rect width="100" height="110" fill="#475569" />
       <rect x="8" y="42" width="84" height="22" rx="2" fill="#f8fafc" stroke="#0f172a" />
       <rect x="8" y="42" width="9" height="22" fill="#1d4ed8" />
-      <text x="55" y="58" fontFamily="monospace" fontWeight="700" fontSize="13" textAnchor="middle" fill="#0f172a">1234 KLM</text>
+      <text x="55" y="58" fontFamily="monospace" fontWeight="700" fontSize="13" textAnchor="middle" fill="#0f172a">1919 VCF</text>
+    </svg>
+  );
+  const plateAtNight = (
+    <svg viewBox="0 0 100 110" className="h-full w-full">
+      <rect width="100" height="110" fill="#111827" />
+      <rect x="8" y="42" width="84" height="22" rx="2" fill="#ffffff" stroke="#e5e7eb" />
+      <rect x="8" y="42" width="9" height="22" fill="#9ca3af" />
+      <text x="55" y="58" fontFamily="monospace" fontWeight="700" fontSize="13" textAnchor="middle" fill="#0f172a">1919 VCF</text>
     </svg>
   );
   return (
-    <div className="grid grid-cols-3 gap-2">
-      {tile('Día', person, `blur(${bf}px)`)}
-      {tile('Noche IR', person, `blur(${bf}px) ${night}`, true)}
-      {tile('Matrícula', plate, `blur(${bp}px)`)}
+    <div className="grid grid-cols-2 gap-2">
+      {tile('Persona · día', person, `blur(${bf}px)`)}
+      {tile('Persona · noche IR', person, `blur(${bf}px) ${night}`, true)}
+      {tile('Matrícula · día', plate, `blur(${bp}px)`)}
+      {tile('Matrícula · noche IR', plateAtNight, `blur(${bp}px) ${plateNight}`, true)}
     </div>
   );
 }

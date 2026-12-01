@@ -96,6 +96,11 @@ export interface PlacedCamera {
   focalMm?: number;
   hfovOverrideDeg?: number;
   targetDistanceM?: number;
+  /**
+   * Hasta dónde se dibuja el haz en el plano. Con `level` sigue a esa banda DORI aunque cambie el zoom
+   * (p. ej. 'R' = solo hasta reconocimiento); con `m`, distancia fija. Vacío = alcance completo.
+   */
+  displayRange?: { level?: 'D' | 'O' | 'R' | 'I'; m?: number };
   /** Rumbo del muñeco respecto al norte (por defecto, el de la cámara). */
   targetBearingDeg?: number;
   /**

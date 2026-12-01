@@ -158,6 +158,14 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
               <span>Zona ciega (altura {n1(cam.heightM)} m)</span>
               <b className="ml-auto">{fmtM(o.blindM)}</b>
             </li>
+            <li className="flex items-center gap-2 rounded bg-blue-50 px-2 py-1 text-xs text-blue-900">
+              <span>
+                Haz en el plano: {cs.shownLevel ? `hasta ${DORI_LABEL[cs.shownLevel].toLowerCase()} (${fmtM(cs.shownM, 0)})` : cs.shownM < o.reachM - 0.01 ? `hasta ${fmtM(cs.shownM, 0)}` : `completo (${fmtM(cs.shownM, 0)})`}
+              </span>
+              {cam.displayRange && !readOnly && (
+                <button className="ml-auto font-semibold text-blue-700" onClick={() => up({ displayRange: undefined })}>Mostrar completo</button>
+              )}
+            </li>
             <li className="text-[11px] text-slate-500">* Noche = mín(día × {NIGHT_FACTOR}, alcance IR{p.irM ? ` ${p.irM} m` : ''}). Factor provisional, pendiente de validar con pruebas.</li>
             {Number.isFinite(o.farM) && o.farM < o.dori.D && (
               <li className="rounded bg-amber-50 px-2 py-1 text-xs text-amber-800">
