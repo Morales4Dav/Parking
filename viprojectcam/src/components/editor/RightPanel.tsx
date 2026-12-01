@@ -53,6 +53,11 @@ function WallPanel({ wall, readOnly }: { wall: Wall; readOnly: boolean }) {
       </div>
       <Slider label="Altura" unit="m" min={0.5} max={15} step={0.1} value={wall.heightM} disabled={readOnly} onChange={(v) => updateWall(wall.id, { heightM: v })} />
       <div className="mt-2 text-sm text-slate-600">Longitud: <b>{fmtM(distM(wall.a, wall.b), 2)}</b></div>
+      <ul className="mt-3 space-y-1 rounded-lg bg-slate-50 p-2.5 text-xs text-slate-600">
+        <li><b>Mover el muro entero:</b> arrastra la etiqueta ✥ del centro. Se separa de los muros a los que estaba unido.</li>
+        <li><b>Mover una esquina:</b> arrastra el cuadrado del extremo. Si está unida a otro muro, se mueven los dos; al soltarla cerca de otro extremo, se engancha.</li>
+        <li><b>Separar una esquina unida:</b> doble clic sobre su cuadrado.</li>
+      </ul>
       <p className="mt-2 text-xs text-slate-500">La sombra es 2D: el muro bloquea la visión por detrás en el plano. La altura se usará en la vista 3D (fase 2).</p>
       {!readOnly && <button className="btn-ghost mt-4 text-red-600" onClick={() => removeWall(wall.id)}>Eliminar muro</button>}
     </Section>

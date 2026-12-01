@@ -107,6 +107,7 @@ interface MarkerSpec {
   onDrag?: (p: LatLng) => void;
   onDragEnd?: (p: LatLng) => void;
   onClick?: () => void;
+  onDblClick?: () => void;
 }
 
 function useMarkers(map: MlMap | null, specs: MarkerSpec[]) {
@@ -130,6 +131,7 @@ function useMarkers(map: MlMap | null, specs: MarkerSpec[]) {
         m.on('drag', () => { const ll = m.getLngLat(); latest.current.get(key)?.onDrag?.({ lat: ll.lat, lng: ll.lng }); });
         m.on('dragend', () => { const ll = m.getLngLat(); latest.current.get(key)?.onDragEnd?.({ lat: ll.lat, lng: ll.lng }); });
         el.addEventListener('click', (e) => { e.stopPropagation(); latest.current.get(key)?.onClick?.(); });
+        el.addEventListener('dblclick', (e) => { e.stopPropagation(); e.preventDefault(); latest.current.get(key)?.onDblClick?.(); });
         r = { m, html: s.html, drag: !!s.draggable };
         reg.current.set(s.key, r);
       } else {
@@ -467,10 +469,35 @@ export default function MapView({ project, floor, readOnly }: { project: Project
           key: `w:${w.id}:${end}`, at: w[end], html: '<div class="handle square"></div>', draggable: true,
           onDrag: (p) => moveEnd(end, p),
           onDragEnd: (p) => { const q = snapRef.current(p, w.id); if (q !== p) moveEnd(end, q); },
+          // Doble clic: separa esta esquina de los muros unidos (se retira 30 cm hacia dentro del muro)
+          onDblClick: () => {
+            const f = live.current.floor;
+            const cur = f.walls.find((x) => x.id === w.id);
+            if (!cur) return;
+            const joined = f.walls.some((x) => x.id !== w.id && (distM(x.a, cur[end]) < 0.01 || distM(x.b, cur[end]) < 0.01));
+            if (!joined) return st.showToast('Esta esquina no está unida a otro muro');
+            const other = end === 'a' ? cur.b : cur.a;
+            const len = distM(cur[end], other);
+            const t = Math.min(0.3, len / 4) / len;
+            const p = { lat: cur[end].lat + (other.lat - cur[end].lat) * t, lng: cur[end].lng + (other.lng - cur[end].lng) * t };
+            st.updateWall(w.id, { [end]: p });
+            st.showToast('Esquina separada: ahora este muro se mueve solo');
+          },
         });
       }
       const mid = { lat: (w.a.lat + w.b.lat) / 2, lng: (w.a.lng + w.b.lng) / 2 };
-      specs.push({ key: `w:${w.id}:tag`, at: mid, html: `<div class="map-tag">${w.kind === 'muro' ? 'Muro' : w.kind === 'valla' ? 'Valla' : 'Columna'} ${w.heightM} m</div>` });
+      // Tirador central: mueve el muro entero y lo separa de los muros a los que estuviera unido
+      specs.push({
+        key: `w:${w.id}:tag`, at: mid, draggable: true,
+        html: `<div class="map-tag" style="cursor:move" title="Arrastra para mover el muro (se separa de los demás)">✥ ${w.kind === 'muro' ? 'Muro' : w.kind === 'valla' ? 'Valla' : 'Columna'} ${w.heightM} m</div>`,
+        onDrag: (p) => {
+          const cur = live.current.floor.walls.find((x) => x.id === w.id);
+          if (!cur) return;
+          const dLat = p.lat - (cur.a.lat + cur.b.lat) / 2;
+          const dLng = p.lng - (cur.a.lng + cur.b.lng) / 2;
+          st.updateWall(w.id, { a: { lat: cur.a.lat + dLat, lng: cur.a.lng + dLng }, b: { lat: cur.b.lat + dLat, lng: cur.b.lng + dLng } });
+        },
+      });
     }
   }
   if (selection?.kind === 'overlay' && editable) {
