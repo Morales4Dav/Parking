@@ -411,6 +411,11 @@ export default function MapView({ project, floor, readOnly }: { project: Project
       if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') return;
       const s = useStore.getState();
       if (e.key === 'Escape') { setDraft([]); setCalib(null); s.setTool('select'); }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd' && s.selection?.kind === 'camera' && !live.current.readOnly) {
+        e.preventDefault();
+        s.duplicateCamera(s.selection.id);
+        return;
+      }
       if ((e.key === 'Delete' || e.key === 'Backspace') && s.selection && !live.current.readOnly) {
         const { kind, id } = s.selection;
         if (kind === 'camera') s.removeCamera(id);

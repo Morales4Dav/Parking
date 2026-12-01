@@ -3,6 +3,7 @@ import { persist, type PersistStorage, type StorageValue } from 'zustand/middlew
 import { del, get, set } from 'idb-keyval';
 import type { BaseKind, Floor, Markup, PlacedCamera, PlanOverlay, Project, ProjectType, User, Wall } from '../types';
 import { USERS } from '../data/users';
+import { dest } from '../lib/geo';
 
 /**
  * Persistencia en IndexedDB con escritura diferida: arrastrar una cámara genera muchos
@@ -69,6 +70,8 @@ interface State {
   addCamera(c: Omit<PlacedCamera, 'id' | 'label'>): string;
   updateCamera(id: string, patch: Partial<PlacedCamera>): void;
   removeCamera(id: string): void;
+  /** Copia una cámara con todos sus ajustes, a 5 m de la original; devuelve el id de la copia. */
+  duplicateCamera(id: string): string | null;
   addWall(w: Omit<Wall, 'id'>): string;
   updateWall(id: string, patch: Partial<Wall>): void;
   removeWall(id: string): void;
@@ -172,6 +175,15 @@ export const useStore = create<State>()(
         },
         updateCamera: (id, patch) =>
           floorPatch((f) => ({ devices: f.devices.map((d) => (d.id === id ? { ...d, ...patch } : d)) })),
+        duplicateCamera: (id) => {
+          const p = getS().projects.find((x) => x.id === getS().openProjectId);
+          const src = p?.floors[0].devices.find((d) => d.id === id);
+          if (!src) return null;
+          const { id: _old, label: _label, locked: _locked, ...rest } = src;
+          const newId = getS().addCamera({ ...JSON.parse(JSON.stringify(rest)), position: dest(src.position, 5, src.bearingDeg + 90) });
+          setS({ selection: { kind: 'camera', id: newId } });
+          return newId;
+        },
         removeCamera: (id) => {
           floorPatch((f) => ({ devices: f.devices.filter((d) => d.id !== id) }));
           setS({ selection: null });

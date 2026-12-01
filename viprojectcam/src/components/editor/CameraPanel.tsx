@@ -36,7 +36,14 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
             <span className="mr-1 rounded bg-navy px-1.5 py-0.5 text-white">{cam.label}</span>
             {p.brand} · {CATEGORY_LABEL[p.category]}
           </div>
-          <div className="truncate text-lg font-bold">{p.id}</div>
+          <div className="flex items-center gap-2">
+            <div className="truncate text-lg font-bold">{p.id}</div>
+            {!readOnly && (
+              <button className="ml-auto shrink-0 rounded-md border px-2 py-0.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" title="Copia con los mismos ajustes (Ctrl+D)" onClick={() => useStore.getState().duplicateCamera(cam.id)}>
+                Duplicar
+              </button>
+            )}
+          </div>
           {p.family && <div className="truncate text-xs text-slate-500">{p.family}</div>}
         </div>
       </div>
@@ -225,8 +232,9 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
         />
         {!readOnly && (
           <div className="mt-3 flex gap-2">
+            <button className="btn-ghost" title="Copia con los mismos ajustes (Ctrl+D)" onClick={() => useStore.getState().duplicateCamera(cam.id)}>Duplicar</button>
             <button className="btn-ghost" onClick={() => updateCamera(cam.id, { locked: !cam.locked })}>{cam.locked ? 'Desbloquear' : 'Bloquear'}</button>
-            <button className="btn-ghost text-red-600" onClick={() => removeCamera(cam.id)}>Eliminar cámara</button>
+            <button className="btn-ghost text-red-600" onClick={() => removeCamera(cam.id)}>Eliminar</button>
           </div>
         )}
       </Section>
