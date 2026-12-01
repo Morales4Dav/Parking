@@ -91,6 +91,8 @@ export interface PlacedCamera {
   bearingDeg: number;
   heightM: number;
   tiltDeg?: number;
+  /** Inclinación automática (por defecto): apunta a la distancia de detección. false = la fija el usuario. */
+  tiltAuto?: boolean;
   focalMm?: number;
   hfovOverrideDeg?: number;
   targetDistanceM?: number;

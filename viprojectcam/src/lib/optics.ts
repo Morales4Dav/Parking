@@ -139,10 +139,35 @@ export function lensFromReference(
 }
 
 /** VFOV: de ficha si existe; si no, aproximación HFOV · pxV/pxH (sección 6.3). */
-export function vfovFor(p: CameraProduct, hfovDeg: number): { deg: number; source: Source } {
-  if (p.vfovDeg?.atMin != null && p.lens.maxMm <= p.lens.minMm) return { deg: p.vfovDeg.atMin, source: 'ficha' };
+/** Ángulo a una focal intermedia interpolando el «tamaño efectivo» 2·f·tan(θ/2) entre focal mín. y máx. */
+function fovBetween(minMm: number, maxMm: number, atMin: number, atMax: number, f: number) {
+  const a = 2 * minMm * Math.tan(rad(atMin) / 2);
+  const b = 2 * maxMm * Math.tan(rad(atMax) / 2);
+  const t = (f - minMm) / (maxMm - minMm);
+  return hfovFromSensor(a + (b - a) * t, f);
+}
+
+export function vfovFor(p: CameraProduct, hfovDeg: number, focalMm = p.lens.minMm): { deg: number; source: Source } {
+  const v = p.vfovDeg;
+  const { minMm, maxMm } = p.lens;
+  if (v?.atMin != null) {
+    if (maxMm <= minMm || Math.abs(focalMm - minMm) < 1e-6) return { deg: v.atMin, source: 'ficha' };
+    if (v.atMax != null) {
+      if (Math.abs(focalMm - maxMm) < 1e-6) return { deg: v.atMax, source: 'ficha' };
+      return { deg: fovBetween(minMm, maxMm, v.atMin, v.atMax, focalMm), source: 'calculado' };
+    }
+  }
   const { w, h } = p.thermal && p.category === 'termica' ? p.thermal : p.resolution;
   return { deg: hfovDeg * (h / w), source: 'calculado' };
+}
+
+/**
+ * Inclinación automática: apunta la cámara para que el borde superior de la imagen pase por la cabeza
+ * de una persona (1,8 m) a la distancia de detección. Así se aprovecha todo el alcance sin ver de más cielo.
+ */
+export function autoTiltDeg(heightM: number, vfovDeg: number, targetM: number) {
+  const up = Math.atan(Math.max(0, heightM - PERSON_HEIGHT_M) / Math.max(targetM, 1));
+  return clamp((up * 180) / Math.PI + vfovDeg / 2, 0, 89);
 }
 
 /**
@@ -186,6 +211,9 @@ export interface CameraOptics {
   /** Radio a dibujar = min(D, farM). */
   reachM: number;
   usesTilt: boolean;
+  /** Inclinación efectiva (la automática o la que haya puesto el usuario). */
+  tiltDeg: number;
+  tiltAuto: boolean;
   isThermal: boolean;
   lensSource: Source;
 }
@@ -216,17 +244,26 @@ export function cameraOptics(p: CameraProduct, cam: PlacedCamera): CameraOptics 
   } else if (p.dori?.atMax && atMax && cam.hfovOverrideDeg == null) {
     dori = p.dori.atMax;
     doriSource = p.sources.dori ?? 'ficha';
+  } else if (p.dori?.atMax && cam.hfovOverrideDeg == null) {
+    // Focal intermedia con DORI de ficha en los dos extremos: la distancia crece con la focal.
+    const t = (focal - minMm) / (maxMm - minMm);
+    const a = p.dori.atMin;
+    const b = p.dori.atMax;
+    dori = { D: a.D + (b.D - a.D) * t, O: a.O + (b.O - a.O) * t, R: a.R + (b.R - a.R) * t, I: a.I + (b.I - a.I) * t };
+    doriSource = 'calculado';
   } else {
     const sw = cam.hfovOverrideDeg == null ? sensorWidthOf(p) : null;
     dori = sw ? doriFromSensor(focal, pxH, sw.mm) : computeDori(pxH, hfov);
     doriSource = 'calculado';
   }
 
-  const vf = vfovFor(p, hfov);
+  const vf = vfovFor(p, hfov, focal);
+  const tiltAuto = usesTilt && cam.tiltAuto !== false;
+  const tiltDeg = !usesTilt ? 0 : tiltAuto ? autoTiltDeg(cam.heightM, vf.deg, dori.D) : cam.tiltDeg ?? 0;
   let blindM = 0;
   let farM = Infinity;
   if (usesTilt) {
-    const bz = blindZone(cam.heightM, cam.tiltDeg ?? 0, vf.deg);
+    const bz = blindZone(cam.heightM, tiltDeg, vf.deg);
     blindM = bz.blindM;
     farM = bz.farM;
   }
@@ -243,6 +280,8 @@ export function cameraOptics(p: CameraProduct, cam: PlacedCamera): CameraOptics 
     farM,
     reachM: Math.min(dori.D, farM),
     usesTilt,
+    tiltDeg,
+    tiltAuto,
     isThermal,
     lensSource: p.sources.lens ?? 'ficha',
   };

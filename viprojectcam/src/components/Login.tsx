@@ -1,6 +1,7 @@
 import { USERS, ROLE_LABEL, initials } from '../data/users';
 import { useStore } from '../store/store';
 import Logo from './Logo';
+import { BUILD_LABEL } from '../data/catalog';
 
 export default function Login() {
   const login = useStore((s) => s.login);
@@ -22,6 +23,7 @@ export default function Login() {
             </button>
           ))}
         </div>
+        <p className="mt-4 text-center text-xs text-slate-400">{BUILD_LABEL}</p>
       </div>
     </div>
   );

@@ -125,8 +125,29 @@ def mp_of(desc: str):
     return None
 
 
+def lens_code(model: str):
+    """Focal codificada en la referencia: -0722 → 7-22 mm, -0550 → 5-50, /0832 → 8-32, (27135) → 2.7-13.5, -0400 → 4 mm."""
+    for m in re.finditer(r"[-/(](\d{4,5})(?=$|[-/)])", model):
+        c = m.group(1)
+        if len(c) == 4 and c.startswith("0") and c[2:] in ("00", "80", "60"):  # 0400 → 4,00 mm; 0280 → 2,80 mm; 0360 → 3,60 mm
+            return ("fija", int(c) / 100, int(c) / 100)
+        heads = [int(c[:2]), int(c[0]) + int(c[1]) / 10]
+        rest = c[2:]
+        tails = [int(rest)] + ([int(rest[:-1]) + int(rest[-1]) / 10] if len(rest) >= 2 else [])
+        for a in heads:
+            for b in tails:
+                if 1.5 <= a < b <= 60:
+                    return ("varifocal", float(a), float(b))
+    return None
+
+
 def lens_of(model: str, desc: str, brand: str, supplier_model: str):
     """Regla de lentes Visiotech (sección 6.2 del brief)."""
+    m = re.search(r"(\d+(?:[.,]\d+)?)\s*(?:-\s*(\d+(?:[.,]\d+)?))?\s*mm", model, re.I)
+    if not m:
+        code = lens_code(model)
+        if code:
+            return (*code, "ficha")
     for text in (model, desc):
         m = re.search(r"(\d+(?:[.,]\d+)?)\s*(?:-\s*(\d+(?:[.,]\d+)?))?\s*mm", text, re.I)
         if m:
@@ -332,11 +353,18 @@ def main(path: str, fichas: str | None = None, plantilla: str | None = None, nvr
         key = v["id"].upper()
         if key in products:
             base = products[key]
-            products[key] = {**base, **v, "id": base["id"], "brand": base["brand"], "description": base.get("description"), "specsPending": [], "active": True}
+            products[key] = {**base, **v, "id": base["id"], "brand": base["brand"], "description": base.get("description"), "specsPending": v.get("specsPending", []), "active": True}
             merged += 1
         else:
-            products[key] = {**v, "specsPending": [], "notInCatalog": True, "active": False}
+            products[key] = {**v, "specsPending": v.get("specsPending", []), "notInCatalog": True, "active": False}
 
+    excluded = []
+    if fichas:
+        from fichas_workbook import read_exclusions
+        for ref in read_exclusions(fichas):
+            if products.pop(ref, None):
+                excluded.append(ref)
+        print(f"  quitadas a mano desde el Excel: {len(excluded)}")
     applied = apply_fichas(products, fichas) if fichas else 0
     out = sorted(products.values(), key=lambda p: (p["brand"], p["category"], p["id"]))
     if plantilla:

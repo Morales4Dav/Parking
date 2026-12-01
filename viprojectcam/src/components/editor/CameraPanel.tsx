@@ -68,7 +68,13 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
         <div className="grid grid-cols-2 gap-4">
           <Slider label="Altura" unit="m" min={1} max={15} step={0.1} value={cam.heightM} disabled={ro} onChange={(v) => up({ heightM: v })} />
           {o.usesTilt ? (
-            <Slider label="Inclinación vertical" unit="°" min={0} max={90} step={1} value={cam.tiltDeg ?? 0} disabled={ro} onChange={(v) => up({ tiltDeg: v })} />
+            <div>
+              <Slider label="Inclinación vertical" unit="°" min={0} max={90} step={0.5} value={Math.round(o.tiltDeg * 2) / 2} disabled={ro} onChange={(v) => up({ tiltDeg: v, tiltAuto: false })} />
+              <label className="flex items-center gap-1.5 text-[11px] text-slate-600" title="Apunta la cámara para que el borde superior de la imagen llegue a la distancia de detección">
+                <input type="checkbox" disabled={ro} checked={o.tiltAuto} onChange={(e) => up(e.target.checked ? { tiltAuto: true } : { tiltAuto: false, tiltDeg: Math.round(o.tiltDeg) })} />
+                Automática (aprovecha la distancia de detección)
+              </label>
+            </div>
           ) : (
             <div className="text-xs text-slate-500">PTZ: no se pide inclinación; se muestra el alcance a zoom mín. y máx.</div>
           )}
@@ -89,7 +95,7 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
           className="mt-3 overflow-hidden rounded-lg border"
           dangerouslySetInnerHTML={{
             __html: sideViewSvg({
-              heightM: cam.heightM, tiltDeg: cam.tiltDeg ?? 0, vfovDeg: o.vfovDeg, dori: o.dori, blindM: o.blindM, farM: o.farM,
+              heightM: cam.heightM, tiltDeg: o.tiltDeg, vfovDeg: o.vfovDeg, dori: o.dori, blindM: o.blindM, farM: o.farM,
               usesTilt: o.usesTilt, targetM: cs.targetDistM, obstructed: cs.obstructed, width: 318, height: 120,
             }),
           }}
@@ -155,7 +161,7 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
             <li className="text-[11px] text-slate-500">* Noche = mín(día × {NIGHT_FACTOR}, alcance IR{p.irM ? ` ${p.irM} m` : ''}). Factor provisional, pendiente de validar con pruebas.</li>
             {Number.isFinite(o.farM) && o.farM < o.dori.D && (
               <li className="rounded bg-amber-50 px-2 py-1 text-xs text-amber-800">
-                Con {cam.tiltDeg}° de inclinación el rayo superior toca el suelo a {fmtM(o.farM)}: el cono se recorta ahí.
+                Con {n1(o.tiltDeg)}° de inclinación el borde superior de la imagen toca el suelo a {fmtM(o.farM)}: el cono se recorta ahí. Baja la inclinación o marca «Automática».
               </li>
             )}
           </ul>
@@ -268,7 +274,7 @@ function AnalyticsSection({ cs, readOnly, onChange }: {
         <div className="mt-3 space-y-1 text-sm">
           <div className="flex justify-between"><span className="text-slate-600">Detección de persona con analítica</span><b>{fmtM(a.rangeM, 0)}</b></div>
           {a.reachM < a.rangeM - 0.5 && (
-            <div className="rounded bg-amber-50 px-2 py-1 text-xs text-amber-800">La inclinación ({cam.tiltDeg}°) la recorta a {fmtM(a.reachM, 0)}: baja la inclinación para aprovecharla.</div>
+            <div className="rounded bg-amber-50 px-2 py-1 text-xs text-amber-800">La inclinación ({n1(cs.optics.tiltDeg)}°) la recorta a {fmtM(a.reachM, 0)}: baja la inclinación para aprovecharla.</div>
           )}
           {a.product?.ref && (
             <p className="text-[11px] text-slate-500">

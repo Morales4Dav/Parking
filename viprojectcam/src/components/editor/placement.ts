@@ -15,6 +15,7 @@ export function defaultCamera(productId: string, position: LatLng, project: Proj
     bearingDeg: 0,
     heightM: p.category === 'termica' ? 4 : 3.5,
     tiltDeg: tilt,
+    tiltAuto: true,
     focalMm: p.lens.minMm,
   };
 }

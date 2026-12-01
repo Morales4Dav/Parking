@@ -28,7 +28,7 @@ export interface CameraState {
  */
 export function skyInImage(cam: PlacedCamera, optics: CameraOptics, floor: Floor) {
   if (!optics.usesTilt) return null;
-  const tilt = cam.tiltDeg ?? 0;
+  const tilt = optics.tiltDeg;
   const flat = fractionAbove(tilt, optics.vfovDeg, 0);
   const N = 31;
   const halfH = Math.tan((optics.hfovDeg * Math.PI) / 360);
@@ -108,6 +108,7 @@ export function buildScene(floor: Floor, o: SceneOptions) {
   const shadows: Feature[] = [];
   const targets: Feature[] = [];
   const analytics: Feature[] = [];
+  const clipped: Feature[] = [];
   const analyticsEdge: Feature[] = [];
   const states: CameraState[] = [];
 
@@ -136,6 +137,11 @@ export function buildScene(floor: Floor, o: SceneOptions) {
       }
     }
     outlines.push(line(coneRing(cam.position, 0, reach, b, h), { cam: cam.id, opacity: dim, selected: o.selectedId === cam.id }));
+    if (reach < op.dori.D - 0.5) {
+      // Alcance de detección que la inclinación no deja aprovechar: contorno discontinuo
+      const arc = sectorRing(cam.position, op.dori.D, op.dori.D + 0.001, b - h / 2, b + h / 2).slice(0, -1);
+      clipped.push(line(arc.slice(0, Math.floor(arc.length / 2)), { cam: cam.id, opacity: dim }));
+    }
 
     if (o.ciega && op.blindM > 0.05) blind.push(poly(coneRing(cam.position, 0, Math.min(op.blindM, reach), b, h), { cam: cam.id, opacity: dim }));
 
@@ -187,6 +193,7 @@ export function buildScene(floor: Floor, o: SceneOptions) {
     blind: fc(blind),
     outlines: fc(outlines),
     analytics: fc(analytics),
+    clipped: fc(clipped),
     analyticsEdge: fc(analyticsEdge),
     ir: fc(ir),
     shadows: fc(shadows),

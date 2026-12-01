@@ -23,7 +23,7 @@ interface Snapshot { url: string; w: number; h: number }
 async function captureMap(map: MlMap, project: Project, bounds: [[number, number], [number, number]], focusId: string | null): Promise<Snapshot> {
   const floor = project.floors[0];
   const scene = buildScene(floor, { dori: true, ir: true, ciega: true, sombras: true, analitica: true, focusId, project });
-  for (const k of ['bands', 'analytics', 'blind', 'shadows', 'outlines', 'analyticsEdge', 'ir', 'walls', 'rulers', 'rulerEnds', 'targets'] as const) {
+  for (const k of ['bands', 'analytics', 'blind', 'shadows', 'outlines', 'clipped', 'analyticsEdge', 'ir', 'walls', 'rulers', 'rulerEnds', 'targets'] as const) {
     (map.getSource(k) as GeoJSONSource).setData(scene[k]);
   }
   map.fitBounds(bounds, { padding: 60, animate: false, maxZoom: 20.5 });
@@ -259,7 +259,7 @@ export async function generateReport(project: Project, author: User | undefined,
         `${CATEGORY_LABEL[s.product.category]} ${FORM_LABEL[s.product.form].toLowerCase()}`,
         `${s.cam.position.lat.toFixed(5)}, ${s.cam.position.lng.toFixed(5)}`,
         `${f1(s.cam.heightM)} m`,
-        s.optics.usesTilt ? `${f1(s.cam.tiltDeg ?? 0)}°` : 'PTZ',
+        s.optics.usesTilt ? `${f1(s.optics.tiltDeg)}°` : 'PTZ',
         `${Math.round(s.cam.bearingDeg)}° ${cardinal(s.cam.bearingDeg)}`,
         lensOf(s),
         keyRange(s),
@@ -309,7 +309,7 @@ export async function generateReport(project: Project, author: User | undefined,
       const o = s.optics;
       const svW = 340, svH = 130;
       const sv = await svgToPng(sideViewSvg({
-        heightM: s.cam.heightM, tiltDeg: s.cam.tiltDeg ?? 0, vfovDeg: o.vfovDeg, dori: o.dori, blindM: o.blindM, farM: o.farM,
+        heightM: s.cam.heightM, tiltDeg: o.tiltDeg, vfovDeg: o.vfovDeg, dori: o.dori, blindM: o.blindM, farM: o.farM,
         usesTilt: o.usesTilt, targetM: s.targetDistM, obstructed: s.obstructed, width: svW, height: svH,
       }), svW, svH);
       doc.addImage(sv, 'PNG', 10, 143, 150, (150 * svH) / svW);
@@ -326,7 +326,7 @@ export async function generateReport(project: Project, author: User | undefined,
       y = subTitle(doc, 'Instalación', X + 38, 36);
       kv(doc, [
         ['Altura', `${f1(s.cam.heightM)} m`],
-        ['Inclinación', o.usesTilt ? `${f1(s.cam.tiltDeg ?? 0)}°` : 'PTZ (no aplica)'],
+        ['Inclinación', o.usesTilt ? `${f1(o.tiltDeg)}°${o.tiltAuto ? ' (automática)' : ''}` : 'PTZ (no aplica)'],
         ['Orientación', `${Math.round(s.cam.bearingDeg)}° ${cardinal(s.cam.bearingDeg)}`],
         ['Coordenadas', `${s.cam.position.lat.toFixed(5)}, ${s.cam.position.lng.toFixed(5)}`],
         ['Cielo en la imagen', s.sky ? `${Math.round(s.sky.withWallsPct)} %` : '-'],

@@ -62,6 +62,44 @@ describe('DORI con lente + sensor + resolución', () => {
   });
 });
 
+describe('zoom e inclinación (fallo de las teles)', () => {
+  const sf = (lmin: number, lmax: number, h: [number, number], v: [number, number], W: number[], T: number[]) => ({
+    id: 'SF', brand: 'Safire Smart', category: 'ip' as const, form: 'bullet' as const, resolution: { mp: 4, w: 2688, h: 1520 }, sensor: '1/3"',
+    lens: { type: 'motorizada' as const, minMm: lmin, maxMm: lmax }, hfovDeg: { atMin: h[0], atMax: h[1] }, vfovDeg: { atMin: v[0], atMax: v[1] },
+    dori: { atMin: { D: W[0], O: W[1], R: W[2], I: W[3] }, atMax: { D: T[0], O: T[1], R: T[2], I: T[3] } },
+    sources: { dori: 'ficha' as const }, active: true,
+  });
+  const cams = [
+    sf(2.8, 12, [100, 28.9], [54.5, 16.7], [58, 23, 11, 5], [205, 82, 41, 20]),
+    sf(7, 22, [43, 18], [25, 11], [137, 55, 27, 14], [316, 126, 63, 32]),
+    sf(5, 50, [45.5, 7], [26, 5], [73, 29, 15, 7], [497, 199, 99, 50]),
+  ];
+  it('ficha Safire: DORI de ficha en los extremos (W y T)', () => {
+    expect(cameraOptics(cams[1], cam('x', { focalMm: 7 })).dori.D).toBe(137);
+    expect(cameraOptics(cams[1], cam('x', { focalMm: 22 })).dori.D).toBe(316);
+  });
+  it('con inclinación automática, al hacer zoom el alcance dibujado nunca baja', () => {
+    for (const p of cams) {
+      let prev = 0;
+      for (let f = p.lens.minMm; f <= p.lens.maxMm + 1e-9; f += 0.2) {
+        const o = cameraOptics(p, cam('x', { focalMm: f, tiltDeg: undefined, heightM: 3.5 }));
+        expect(o.reachM).toBeCloseTo(o.dori.D, 6); // no se recorta
+        expect(o.reachM).toBeGreaterThanOrEqual(prev - 1e-6);
+        prev = o.reachM;
+      }
+    }
+  });
+  it('con 25° fijos la tele se recorta (era el fallo), y la app lo detecta', () => {
+    const o = cameraOptics(cams[0], cam('x', { focalMm: 12, tiltDeg: 25, tiltAuto: false }));
+    expect(o.reachM).toBeLessThan(o.dori.D);
+  });
+  it('la 2,8-12 a 8,6 mm ya no pierde alcance', () => {
+    const a = cameraOptics(cams[0], cam('x', { focalMm: 8.6 }));
+    const b = cameraOptics(cams[0], cam('x', { focalMm: 10 }));
+    expect(b.reachM).toBeGreaterThan(a.reachM);
+  });
+});
+
 describe('lentes', () => {
   it('HFOV interpolado respeta los extremos y decrece con la focal', () => {
     const p = prod('DS-2CD2643G2-IZS');

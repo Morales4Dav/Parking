@@ -53,6 +53,7 @@ FMT_RANGE = f"{P}$E$2:$F${len(SENSOR_FORMATS) + 1}"
 # (cabecera, ancho, grupo, clave de importación)
 CAM_COLS = [
     ("Ref. Visiotech", 26, "id", None),
+    ("Quitar del catálogo (X)", 9, "in", "quitar"),
     ("Marca", 12, "id", None),
     ("Categoría", 9, "id", None),
     ("Descripción", 40, "id", None),
@@ -148,6 +149,7 @@ def cam_formulas(r: int) -> dict[str, str]:
 # ---------- hoja Térmicas ----------
 TH_COLS = [
     ("Ref. Visiotech", 26, "id", None),
+    ("Quitar del catálogo (X)", 9, "in", "quitar"),
     ("Marca", 12, "id", None),
     ("Descripción", 40, "id", None),
     ("Ref. fabricante (para buscar)", 22, "id", None),
@@ -246,6 +248,7 @@ def write_workbook(products: list[dict], path: str):
         "VIPROJECTCAM · Fichas y cálculos de cámaras",
         "",
         "1. Columnas AZULES = datos de entrada (de la ficha). Lo gris en cursiva está estimado a partir de la descripción del CATALOG.",
+        "0. ¿Se ha colado algo que no es una cámara (soporte, accesorio…)? Pon una X en «Quitar del catálogo» y desaparece al importar.",
         "2. Al completar una fila con datos de ficha, cambia «Origen de los datos» a «Ficha» o pega la URL. Las filas que sigan en «Estimado…» no se importan.",
         "3. Columnas VERDES = cálculos automáticos. Columnas GRIS OSCURO = noche.",
         "4. DORI calculado: distancia = focal · resolución H / (ancho sensor · umbral). Umbrales en «Parámetros».",
@@ -350,6 +353,22 @@ def _num(v):
         return None
 
 
+def read_exclusions(path: str) -> list[str]:
+    """Referencias marcadas con algo en «Quitar del catálogo (X)» (soportes, accesorios… que se hayan colado)."""
+    wb = load_workbook(path, read_only=True)
+    out = []
+    for title in ("Cámaras", "Térmicas"):
+        if title not in wb.sheetnames:
+            continue
+        rows = wb[title].iter_rows(values_only=True)
+        header = list(next(rows))
+        if "Quitar del catálogo (X)" not in header:
+            continue
+        i = header.index("Quitar del catálogo (X)")
+        out += [str(r[0]).strip().upper() for r in rows if r[0] and r[i] not in (None, "")]
+    return out
+
+
 def read_workbook(path: str) -> dict[str, dict]:
     """Devuelve {REF_EN_MAYÚSCULAS: {clave: valor}} con las filas que no son «Estimado…»."""
     wb = load_workbook(path, data_only=False, read_only=True)
@@ -368,7 +387,7 @@ def read_workbook(path: str) -> dict[str, dict]:
             origen = str(row[idx["origen"]] or "") if "origen" in idx else ""
             if origen.lower().startswith("estimado"):
                 continue
-            vals = {k: (row[i] if k in ("sensor", "origen") else _num(row[i])) for k, i in idx.items()}
+            vals = {k: (row[i] if k in ("sensor", "origen") else _num(row[i])) for k, i in idx.items() if k != "quitar"}
             if any(v not in (None, "") for k, v in vals.items() if k != "origen"):
                 out[ref.upper()] = vals
     return out

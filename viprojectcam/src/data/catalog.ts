@@ -53,3 +53,6 @@ export const FORM_LABEL: Record<CameraProduct['form'], string> = {
   fisheye: 'Fisheye',
   otra: 'Otra',
 };
+
+/** Versión visible en la app: fecha de generación y nº de cámaras (para no confundir descargas antiguas). */
+export const BUILD_LABEL = `Versión ${typeof __BUILD__ === 'string' ? __BUILD__ : 'desarrollo'} · ${CATALOG.length.toLocaleString('es-ES')} cámaras`;

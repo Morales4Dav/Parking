@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { useStore, useCurrentUser, permissionFor } from '../store/store';
 import { USERS } from '../data/users';
 import Logo from './Logo';
+import { BUILD_LABEL } from '../data/catalog';
 import UserMenu from './UserMenu';
 import NewProjectModal from './NewProjectModal';
 import { TYPE_LABEL } from './ProjectTypes';
@@ -30,7 +31,8 @@ export default function ProjectList() {
           <span title="Fase 2">Catálogo</span>
           {user?.role === 'admin' && <span title="Fase 2">Administración</span>}
         </nav>
-        <div className="ml-auto"><UserMenu /></div>
+        <span className="ml-auto text-xs text-slate-400">{BUILD_LABEL}</span>
+        <UserMenu />
       </header>
 
       <main className="mx-auto w-full max-w-6xl flex-1 overflow-auto p-8">

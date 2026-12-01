@@ -48,8 +48,8 @@ const STYLE: StyleSpecification = {
 };
 
 const EMPTY = { type: 'FeatureCollection', features: [] } as GeoJSON.FeatureCollection;
-const SOURCES = ['bands', 'analytics', 'blind', 'shadows', 'outlines', 'analyticsEdge', 'ir', 'walls', 'rulers', 'rulerEnds', 'targets', 'draft'] as const;
-export const SCENE_SOURCES = ['bands', 'analytics', 'blind', 'shadows', 'outlines', 'analyticsEdge', 'ir', 'walls', 'rulers', 'rulerEnds', 'targets'] as const;
+const SOURCES = ['bands', 'analytics', 'blind', 'shadows', 'outlines', 'clipped', 'analyticsEdge', 'ir', 'walls', 'rulers', 'rulerEnds', 'targets', 'draft'] as const;
+export const SCENE_SOURCES = ['bands', 'analytics', 'blind', 'shadows', 'outlines', 'clipped', 'analyticsEdge', 'ir', 'walls', 'rulers', 'rulerEnds', 'targets'] as const;
 
 function hatch(color: string, bg: string | null, size = 8, lw = 2) {
   const c = document.createElement('canvas');
@@ -78,6 +78,7 @@ function addVectorLayers(map: MlMap) {
     id: 'outlines', type: 'line', source: 'outlines',
     paint: { 'line-color': '#0b1633', 'line-width': ['case', ['get', 'selected'], 2, 1], 'line-opacity': ['*', 0.7, ['get', 'opacity']] },
   });
+  map.addLayer({ id: 'clipped', type: 'line', source: 'clipped', paint: { 'line-color': '#475569', 'line-width': 1.5, 'line-dasharray': [3, 3], 'line-opacity': ['get', 'opacity'] } });
   map.addLayer({ id: 'analyticsEdge', type: 'line', source: 'analyticsEdge', paint: { 'line-color': '#6d28d9', 'line-width': 3, 'line-opacity': ['get', 'opacity'] } });
   map.addLayer({ id: 'ir', type: 'line', source: 'ir', paint: { 'line-color': '#dc2626', 'line-width': 2, 'line-dasharray': [2, 2], 'line-opacity': ['get', 'opacity'] } });
   map.addLayer({ id: 'targets', type: 'line', source: 'targets', paint: { 'line-color': ['case', ['get', 'obstructed'], '#dc2626', '#1d4ed8'], 'line-width': 2, 'line-dasharray': [2, 1.5] } });
@@ -159,6 +160,7 @@ export default function MapView({ project, floor, readOnly }: { project: Project
 
   // Estado vivo para los manejadores del mapa
   const live = useRef({ tool, floor, selection, readOnly, project, draft, calib });
+  const snapRef = useRef<(p: LatLng, exceptWall?: string) => LatLng>((p) => p);
   live.current = { tool, floor, selection, readOnly, project, draft, calib };
 
   /* --- crear mapa --- */
@@ -259,12 +261,60 @@ export default function MapView({ project, floor, readOnly }: { project: Project
   /* --- eventos del mapa --- */
   useEffect(() => {
     if (!map) return;
+    /** Imán: si hay un extremo de muro a menos de 12 px, se une a él. */
+    const snap = (p: LatLng, exceptWall?: string): LatLng => {
+      const pp = map.project([p.lng, p.lat]);
+      let best: LatLng | null = null;
+      let bestD = 12;
+      for (const w of live.current.floor.walls) {
+        if (w.id === exceptWall) continue;
+        for (const q of [w.a, w.b]) {
+          const qp = map.project([q.lng, q.lat]);
+          const d = Math.hypot(qp.x - pp.x, qp.y - pp.y);
+          if (d < bestD) { bestD = d; best = q; }
+        }
+      }
+      return best ?? p;
+    };
+    snapRef.current = snap;
+
+    // Girar la cámara seleccionada arrastrando su haz
+    let rotating: string | null = null;
+    const camUnder = (e: maplibregl.MapMouseEvent) => {
+      const { tool: t, selection: sel, readOnly: ro, floor: f } = live.current;
+      if (t !== 'select' || ro || sel?.kind !== 'camera') return null;
+      const cam = f.devices.find((d) => d.id === sel.id);
+      if (!cam || cam.locked) return null;
+      const hit = map.queryRenderedFeatures(e.point, { layers: ['bands', 'analytics', 'blind', 'outlines'] }).some((x) => x.properties?.cam === cam.id);
+      return hit ? cam : null;
+    };
+    const onDown = (e: maplibregl.MapMouseEvent) => {
+      const cam = camUnder(e);
+      if (!cam) return;
+      e.preventDefault();
+      rotating = cam.id;
+      map.dragPan.disable();
+      map.getCanvas().style.cursor = 'grabbing';
+    };
+    const onUp = () => {
+      if (!rotating) return;
+      rotating = null;
+      map.dragPan.enable();
+      map.getCanvas().style.cursor = '';
+    };
     const onMove = (e: maplibregl.MapMouseEvent) => {
+      if (rotating) {
+        const cam = live.current.floor.devices.find((d) => d.id === rotating);
+        if (cam) useStore.getState().updateCamera(cam.id, { bearingDeg: Math.round(bearingDeg(cam.position, { lat: e.lngLat.lat, lng: e.lngLat.lng })), targetBearingDeg: undefined });
+        return;
+      }
+      if (live.current.tool === 'select') map.getCanvas().style.cursor = camUnder(e) ? 'grab' : '';
       const { draft: d, tool: t, calib: cal } = live.current;
       const pts = t === 'calibrar' ? cal?.pts ?? [] : d;
       if (pts.length === 1 && ['muro', 'regla', 'calibrar'].includes(t)) {
+        const end = t === 'muro' ? snap({ lat: e.lngLat.lat, lng: e.lngLat.lng }) : { lat: e.lngLat.lat, lng: e.lngLat.lng };
         (map.getSource('draft') as GeoJSONSource).setData({
-          type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [toPos(pts[0]), [e.lngLat.lng, e.lngLat.lat]] },
+          type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [toPos(pts[0]), toPos(end)] },
         });
       }
     };
@@ -285,17 +335,25 @@ export default function MapView({ project, floor, readOnly }: { project: Project
         if (b) return s.select({ kind: 'camera', id: b.properties!.cam as string });
         return s.select(null);
       }
-      if (t === 'muro' || t === 'regla') {
+      if (t === 'muro') {
+        // Muros encadenados: cada clic añade un tramo unido al anterior; doble clic, Esc o cerrar en un extremo termina.
+        const q = snap(p);
+        const d = live.current.draft;
+        if (d.length === 0) return setDraft([q]);
+        if (distM(d[0], q) < 0.2) return setDraft([]);
+        const prev = live.current.floor.walls[live.current.floor.walls.length - 1];
+        const id = s.addWall({ a: d[0], b: q, heightM: prev?.heightM ?? 3, kind: prev?.kind ?? 'muro' });
+        s.select({ kind: 'wall', id });
+        const closed = q !== p; // se ha unido a un muro existente: termina la cadena
+        setDraft(closed ? [] : [q]);
+        return;
+      }
+      if (t === 'regla') {
         const d = live.current.draft;
         if (d.length === 0) return setDraft([p]);
         if (distM(d[0], p) < 0.2) return;
-        if (t === 'muro') {
-          const id = s.addWall({ a: d[0], b: p, heightM: 3, kind: 'muro' });
-          s.select({ kind: 'wall', id });
-        } else {
-          const id = s.addMarkup({ kind: 'regla', points: [d[0], p] });
-          s.select({ kind: 'markup', id });
-        }
+        const id = s.addMarkup({ kind: 'regla', points: [d[0], p] });
+        s.select({ kind: 'markup', id });
         setDraft([]);
         return;
       }
@@ -317,9 +375,21 @@ export default function MapView({ project, floor, readOnly }: { project: Project
         if (cal.pts.length < 2) setCalib({ ...cal, pts: [...cal.pts, p] });
       }
     };
+    const onDbl = (e: maplibregl.MapMouseEvent) => {
+      if (live.current.tool === 'muro') { e.preventDefault(); setDraft([]); }
+    };
+    map.on('mousedown', onDown);
+    window.addEventListener('mouseup', onUp);
     map.on('mousemove', onMove);
     map.on('click', onClick);
-    return () => { map.off('mousemove', onMove); map.off('click', onClick); };
+    map.on('dblclick', onDbl);
+    return () => {
+      map.off('mousedown', onDown);
+      window.removeEventListener('mouseup', onUp);
+      map.off('mousemove', onMove);
+      map.off('click', onClick);
+      map.off('dblclick', onDbl);
+    };
   }, [map]);
 
   /* --- cursor --- */
@@ -378,8 +448,27 @@ export default function MapView({ project, floor, readOnly }: { project: Project
   if (selection?.kind === 'wall' && editable) {
     const w = floor.walls.find((x) => x.id === selection.id);
     if (w) {
-      specs.push({ key: `w:${w.id}:a`, at: w.a, html: '<div class="handle square"></div>', draggable: true, onDrag: (p) => st.updateWall(w.id, { a: p }) });
-      specs.push({ key: `w:${w.id}:b`, at: w.b, html: '<div class="handle square"></div>', draggable: true, onDrag: (p) => st.updateWall(w.id, { b: p }) });
+      const moveEnd = (end: 'a' | 'b', p: LatLng) => {
+        const cur = live.current.floor.walls.find((x) => x.id === w.id);
+        if (!cur) return;
+        const old = cur[end];
+        // los muros unidos en ese punto se mueven juntos
+        st.updateFloor((f) => ({
+          walls: f.walls.map((x) => {
+            if (x.id === w.id) return { ...x, [end]: p };
+            const na = distM(x.a, old) < 0.01 ? p : x.a;
+            const nb = distM(x.b, old) < 0.01 ? p : x.b;
+            return na === x.a && nb === x.b ? x : { ...x, a: na, b: nb };
+          }),
+        }));
+      };
+      for (const end of ['a', 'b'] as const) {
+        specs.push({
+          key: `w:${w.id}:${end}`, at: w[end], html: '<div class="handle square"></div>', draggable: true,
+          onDrag: (p) => moveEnd(end, p),
+          onDragEnd: (p) => { const q = snapRef.current(p, w.id); if (q !== p) moveEnd(end, q); },
+        });
+      }
       const mid = { lat: (w.a.lat + w.b.lat) / 2, lng: (w.a.lng + w.b.lng) / 2 };
       specs.push({ key: `w:${w.id}:tag`, at: mid, html: `<div class="map-tag">${w.kind === 'muro' ? 'Muro' : w.kind === 'valla' ? 'Valla' : 'Columna'} ${w.heightM} m</div>` });
     }
@@ -456,7 +545,7 @@ export default function MapView({ project, floor, readOnly }: { project: Project
 
 const TOOL_HINT: Record<Tool, string> = {
   select: '',
-  muro: 'Muro: haz clic en el inicio y en el final',
+  muro: 'Muro: clic en cada esquina (los tramos se unen solos; los extremos cercanos se enganchan). Doble clic para terminar',
   regla: 'Regla: haz clic en dos puntos para medir',
   muneco: 'Muñeco: haz clic donde quieras situar el objetivo de la cámara seleccionada',
   texto: 'Texto: haz clic donde quieras la anotación',
