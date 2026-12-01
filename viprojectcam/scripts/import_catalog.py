@@ -254,11 +254,19 @@ def apply_fichas(products: dict[str, dict], path: str) -> int:
             t.update({"w": int(n["tw"]), "h": int(n["th"])})
             if n.get("tpitch"):
                 t["pitchUm"] = n["tpitch"]
+                pending = {x for x in pending if not x.startswith("píxel térmico")}
             pending.discard("resolución térmica")
             if t.get("pitchUm") and fmin and not hmin:
                 p["hfovDeg"] = {"atMin": hfov_from(t["w"] * t["pitchUm"] / 1000, fmin)}
             if t.get("pitchUm") and fmin:
                 t["johnson"] = johnson(fmin, t["pitchUm"])
+        if p.get("thermal") and n.get("tpitch") and not (n.get("tw") and n.get("th")):
+            p["thermal"]["pitchUm"] = n["tpitch"]
+            pending = {x for x in pending if not x.startswith("píxel térmico")}
+            f0 = (p.get("lens") or {}).get("minMm")
+            if f0:
+                p["thermal"]["johnson"] = johnson(f0, n["tpitch"])
+                p["hfovDeg"] = {"atMin": n.get("thfov") or hfov_from(p["thermal"]["w"] * n["tpitch"] / 1000, f0)}
         if p.get("thermal") and (n.get("capm") or n.get("cavm")):
             p["thermal"]["cameraAnalytics"] = {k: v for k, v in (("personM", n.get("capm")), ("vehicleM", n.get("cavm"))) if v}
         if p.get("thermal") and all(n.get(k) for k in ("jdp", "jdv", "jrp", "jrv", "jip", "jiv")):

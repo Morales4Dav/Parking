@@ -43,6 +43,7 @@ def pair(a, b):
 
 def parse_fov(v: str):
     """→ (hfov_min_focal, hfov_max_focal, vfov_min_focal, vfov_max_focal)"""
+    v = re.sub(r"(\d)\.\s*(?=[~\-–°º])", r"\1", v)
     def get(letter, word):
         for rx in (rf"\b{letter}\s*:\s*{RANGE}", rf"{word}\s*:\s*{RANGE}", rf"{RANGE}\s*[°º]?\s*\({letter}\)"):
             m = re.search(rx, v, re.I)
@@ -62,6 +63,7 @@ DORI_WORDS = {"D": r"Detec\w*", "O": r"Observ\w*", "R": r"Reconoc\w*", "I": r"Id
 
 def parse_dori(v: str):
     """→ {'D': (min_focal, max_focal), ...} (la distancia es menor con la focal mínima)."""
+    v = re.sub(r"(\d)\.\s*(?=[~\-–])", r"\1", v)  # erratas de la web: «150.3.~400», «60.~149»
     out = {}
     for k, word in DORI_WORDS.items():
         m = re.search(rf"{RANGE}\s*m\s*\({k}\)", v) or re.search(rf"{word}\s*:\s*{RANGE}\s*m", v, re.I)
@@ -189,6 +191,31 @@ def lens_conflict(product: dict | None, vals: dict) -> str | None:
     return None
 
 
+def sanity(vals: dict) -> list[str]:
+    """Descarta datos de la web que no pueden ser ciertos y devuelve los avisos."""
+    import math
+    warns = []
+    for side in ("min", "max"):
+        d = [vals.get(f"{k}{side}") for k in "DORI"]
+        if all(x is not None for x in d):
+            D, O, R, I = d
+            if not (D >= O >= R >= I > 0) or not (6 <= D / I <= 14):
+                warns.append(f"DORI incoherente en la web ({side}: D {D:g} · O {O:g} · R {R:g} · I {I:g}); no se usa")
+                for k in "DORI":
+                    vals.pop(f"{k}{side}", None)
+    if any(w.startswith("DORI") and "min" in w for w in warns):
+        for k in "DORI":
+            vals.pop(f"{k}max", None)
+    f, h = vals.get("fmin"), vals.get("hmin")
+    if f and h and f >= 2 and h < 150:
+        width = 2 * f * math.tan(math.radians(h / 2))
+        if not (1 <= width <= 14):
+            warns.append(f"ángulo {h:g}° imposible con {f:g} mm (sensor de {width:.1f} mm); no se usa")
+            for k in ("hmin", "hmax", "vmin", "vmax"):
+                vals.pop(k, None)
+    return warns
+
+
 def main(specs_path: str, template: str, out: str, catalog_path: str | None = None):
     sys.path.insert(0, __file__.rsplit("/", 1)[0])
     from fichas_workbook import CAM_COLS, TH_COLS
@@ -215,10 +242,14 @@ def main(specs_path: str, template: str, out: str, catalog_path: str | None = No
                 continue
             stats["con_ficha"] += 1
             vals = extract(rec["specs"], thermal)
-            warn = lens_conflict(catalog.get(ref), vals)
-            if warn:
+            warns = []
+            lw = lens_conflict(catalog.get(ref), vals)
+            if lw:
+                warns.append(lw)
                 for k in ("fmin", "fmax", "tf"):
                     vals.pop(k, None)
+            warns += sanity(vals)
+            warn = " | ".join(warns)
             written = []
             for k, v in vals.items():
                 if k in col_of:
