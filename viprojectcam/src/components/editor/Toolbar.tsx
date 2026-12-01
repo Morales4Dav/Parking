@@ -14,7 +14,7 @@ const LAYERS: { id: keyof Layers; label: string; disabled?: boolean }[] = [
   { id: 'ir', label: 'Alcance IR' },
   { id: 'ciega', label: 'Zona ciega' },
   { id: 'sombras', label: 'Sombras de muros' },
-  { id: 'analitica', label: 'Alcance analítica (fase 2)', disabled: true },
+  { id: 'analitica', label: 'Alcance analítica' },
   { id: 'cableado', label: 'Cableado (fase 2)', disabled: true },
 ];
 

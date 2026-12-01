@@ -1,5 +1,6 @@
 import type { Feature, FeatureCollection, Geometry } from 'geojson';
-import type { CameraProduct, Floor, LatLng, PlacedCamera } from '../types';
+import type { CameraProduct, Floor, LatLng, PlacedCamera, Project } from '../types';
+import { analyticsRange, type AnalyticsResult } from './analytics';
 import { productById } from '../data/catalog';
 import { cameraOptics, doriLevelAt, fractionAbove, ppmAt, DORI_COLOR, type CameraOptics } from './optics';
 import { coneRing, dest, distM, isObstructed, rayWallDistance, sectorRing, toPos, wallShadow } from './geo';
@@ -17,6 +18,8 @@ export interface CameraState {
   inFov: boolean;
   /** Porcentaje de imagen con cielo: sobre suelo llano y teniendo en cuenta los muros más altos que la cámara. */
   sky: { flatPct: number; withWallsPct: number; blockedByWalls: boolean } | null;
+  /** Alcance con la analítica que lleve (la propia o la del proyecto). */
+  analytics: AnalyticsResult | null;
 }
 
 /**
@@ -46,7 +49,7 @@ export function skyInImage(cam: PlacedCamera, optics: CameraOptics, floor: Floor
   return { flatPct: flat * 100, withWallsPct: (sum / N) * 100, blockedByWalls: blocked };
 }
 
-export function cameraState(cam: PlacedCamera, floor: Floor): CameraState | null {
+export function cameraState(cam: PlacedCamera, floor: Floor, project?: Pick<Project, 'analytics'>): CameraState | null {
   const product = productById(cam.productId);
   if (!product) return null;
   const optics = cameraOptics(product, cam);
@@ -69,6 +72,7 @@ export function cameraState(cam: PlacedCamera, floor: Floor): CameraState | null
     level: inFov && !obstructed ? doriLevelAt(targetDistM, optics.dori) : null,
     inFov,
     sky: skyInImage(cam, optics, floor),
+    analytics: analyticsRange(cam, product, optics, project),
   };
 }
 
@@ -89,6 +93,8 @@ export interface SceneOptions {
   ir: boolean;
   ciega: boolean;
   sombras: boolean;
+  analitica?: boolean;
+  project?: Pick<Project, 'analytics'>;
   selectedId?: string | null;
   /** En el informe: la cámara protagonista; el resto se atenúa. */
   focusId?: string | null;
@@ -101,10 +107,12 @@ export function buildScene(floor: Floor, o: SceneOptions) {
   const ir: Feature[] = [];
   const shadows: Feature[] = [];
   const targets: Feature[] = [];
+  const analytics: Feature[] = [];
+  const analyticsEdge: Feature[] = [];
   const states: CameraState[] = [];
 
   for (const cam of floor.devices) {
-    const st = cameraState(cam, floor);
+    const st = cameraState(cam, floor, o.project);
     if (!st) continue;
     states.push(st);
     const { optics: op } = st;
@@ -145,6 +153,13 @@ export function buildScene(floor: Floor, o: SceneOptions) {
       }
     }
 
+    if (o.analitica !== false && st.analytics && st.analytics.reachM > op.blindM + 0.5) {
+      const a0 = o.ciega ? op.blindM : 0;
+      analytics.push(poly(coneRing(cam.position, a0, st.analytics.reachM, b, h), { cam: cam.id, opacity: 0.28 * dim }));
+      const arc = sectorRing(cam.position, st.analytics.reachM, st.analytics.reachM + 0.001, b - h / 2, b + h / 2).slice(0, -1);
+      analyticsEdge.push(line(arc.slice(0, Math.floor(arc.length / 2)), { cam: cam.id, opacity: dim }));
+    }
+
     if (o.selectedId === cam.id || o.focusId === cam.id) {
       targets.push(line([toPos(cam.position), toPos(st.targetPos)], { obstructed: st.obstructed }));
     }
@@ -171,6 +186,8 @@ export function buildScene(floor: Floor, o: SceneOptions) {
     bands: fc(bands),
     blind: fc(blind),
     outlines: fc(outlines),
+    analytics: fc(analytics),
+    analyticsEdge: fc(analyticsEdge),
     ir: fc(ir),
     shadows: fc(shadows),
     targets: fc(targets),

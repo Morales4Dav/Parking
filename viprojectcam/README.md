@@ -59,6 +59,7 @@ Las fichas verificadas de `specs-verified.json` siempre mandan.
 | Presupuesto (solo cámaras, sin precios), unidades editables → Excel | ✅ |
 | Informe PDF A4 apaisado: plano general + resumen + una página por cámara con su recorte | ✅ |
 | Usuarios simulados, roles, compartir con usuario/equipo (ver/editar), solo lectura | ✅ |
+| Analíticas: el proyecto elige la de térmicas y visibles (Davantis…), cada cámara puede cambiarla; alcance en banda morada | ✅ |
 | Asistentes perímetro/LPR, 3D, DWG/DXF, precios, multiplanta, cableado, grabación | Fase 2 |
 
 ## Estructura
@@ -84,7 +85,11 @@ src/
 - **HFOV intermedio** en varifocales: se interpola la "anchura efectiva" de sensor `2·f·tan(HFOV/2)` entre focal mín. y máx. para respetar los dos valores de ficha; si solo hay uno, fórmula del sensor.
 - **Nivel DORI del objetivo** según las bandas (ficha o calculadas); los px/m mostrados y el desenfoque son siempre calculados.
 - **Tiradores de ángulo** solo en varifocales/motorizadas (en una lente fija el ángulo no cambia).
-- **Térmicas**: se dibujan con los alcances Johnson (persona) de ficha y aviso de "no prometer Johnson"; alcance con analítica en fase 2.
+- **Térmicas**: se dibujan con los alcances Johnson (persona) y aviso de "no prometer Johnson".
+- **Analíticas** (`src/data/analytics.ts`): de la referencia del fabricante (cámara + lente → distancia) se deduce
+  cuántos px de alto necesita una persona de 1,8 m (Davantis DFUSION /3 ≈ 15 px) y con eso se calcula el alcance de
+  cualquier térmica del plano. Visibles: se escala la referencia por el ángulo de la cámara. Xtralis y Videologic,
+  pendientes de ficha.
 - **Calibración**: el punto P1 queda fijo en el mapa al reescalar. La comparación con el satélite (aviso > 3 %) se muestra; en la primera calibración es orientativa porque el plano aún no está situado.
 - **Excel**: se usa `xlsx@0.18.5` de npm solo para escribir (el CDN oficial de SheetJS no era accesible). Cambiar a la versión del CDN o a ExcelJS antes de producción.
 - El presupuesto lista **solo cámaras IP** (sin soportes, cajas, grabadores, switch ni licencias).

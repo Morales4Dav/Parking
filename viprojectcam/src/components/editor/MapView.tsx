@@ -48,7 +48,8 @@ const STYLE: StyleSpecification = {
 };
 
 const EMPTY = { type: 'FeatureCollection', features: [] } as GeoJSON.FeatureCollection;
-const SOURCES = ['bands', 'blind', 'shadows', 'outlines', 'ir', 'walls', 'rulers', 'rulerEnds', 'targets', 'draft'] as const;
+const SOURCES = ['bands', 'analytics', 'blind', 'shadows', 'outlines', 'analyticsEdge', 'ir', 'walls', 'rulers', 'rulerEnds', 'targets', 'draft'] as const;
+export const SCENE_SOURCES = ['bands', 'analytics', 'blind', 'shadows', 'outlines', 'analyticsEdge', 'ir', 'walls', 'rulers', 'rulerEnds', 'targets'] as const;
 
 function hatch(color: string, bg: string | null, size = 8, lw = 2) {
   const c = document.createElement('canvas');
@@ -70,12 +71,14 @@ function addVectorLayers(map: MlMap) {
   map.addImage('hatch-gray', hatch('rgba(71,85,105,0.9)', 'rgba(148,163,184,0.35)', 6, 1.5));
   for (const s of SOURCES) map.addSource(s, { type: 'geojson', data: EMPTY });
   map.addLayer({ id: 'bands', type: 'fill', source: 'bands', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': ['get', 'opacity'] } });
+  map.addLayer({ id: 'analytics', type: 'fill', source: 'analytics', paint: { 'fill-color': '#7c3aed', 'fill-opacity': ['get', 'opacity'] } });
   map.addLayer({ id: 'blind', type: 'fill', source: 'blind', paint: { 'fill-pattern': 'hatch-gray', 'fill-opacity': ['get', 'opacity'] } });
   map.addLayer({ id: 'shadows', type: 'fill', source: 'shadows', paint: { 'fill-pattern': 'hatch-dark', 'fill-opacity': ['get', 'opacity'] } });
   map.addLayer({
     id: 'outlines', type: 'line', source: 'outlines',
     paint: { 'line-color': '#0b1633', 'line-width': ['case', ['get', 'selected'], 2, 1], 'line-opacity': ['*', 0.7, ['get', 'opacity']] },
   });
+  map.addLayer({ id: 'analyticsEdge', type: 'line', source: 'analyticsEdge', paint: { 'line-color': '#6d28d9', 'line-width': 3, 'line-opacity': ['get', 'opacity'] } });
   map.addLayer({ id: 'ir', type: 'line', source: 'ir', paint: { 'line-color': '#dc2626', 'line-width': 2, 'line-dasharray': [2, 2], 'line-opacity': ['get', 'opacity'] } });
   map.addLayer({ id: 'targets', type: 'line', source: 'targets', paint: { 'line-color': ['case', ['get', 'obstructed'], '#dc2626', '#1d4ed8'], 'line-width': 2, 'line-dasharray': [2, 1.5] } });
   map.addLayer({
@@ -208,13 +211,13 @@ export default function MapView({ project, floor, readOnly }: { project: Project
   /* --- escena --- */
   const selectedId = selection?.id ?? null;
   const scene = useMemo(
-    () => buildScene(floor, { dori: layers.dori, ir: layers.ir, ciega: layers.ciega, sombras: layers.sombras, selectedId }),
-    [floor, layers, selectedId],
+    () => buildScene(floor, { dori: layers.dori, ir: layers.ir, ciega: layers.ciega, sombras: layers.sombras, analitica: layers.analitica, selectedId, project }),
+    [floor, layers, selectedId, project.analytics],
   );
   useEffect(() => {
     if (!map) return;
     const apply = () => {
-      for (const k of ['bands', 'blind', 'shadows', 'outlines', 'ir', 'walls', 'rulers', 'rulerEnds', 'targets'] as const) {
+      for (const k of SCENE_SOURCES) {
         (map.getSource(k) as GeoJSONSource).setData(scene[k]);
       }
     };
@@ -278,7 +281,7 @@ export default function MapView({ project, floor, readOnly }: { project: Project
         if (w) return s.select({ kind: 'wall', id: w.properties!.id as string });
         const r = map.queryRenderedFeatures(box, { layers: ['rulers-hit'] })[0];
         if (r) return s.select({ kind: 'markup', id: r.properties!.id as string });
-        const b = map.queryRenderedFeatures(e.point, { layers: ['bands', 'outlines'] })[0];
+        const b = map.queryRenderedFeatures(e.point, { layers: ['bands', 'analytics', 'outlines'] })[0];
         if (b) return s.select({ kind: 'camera', id: b.properties!.cam as string });
         return s.select(null);
       }
@@ -618,7 +621,7 @@ function CalibrationCard(p: {
 function Legend() {
   const items: [string, string, string?][] = [
     ['Identificación', '#16a34a'], ['Reconocimiento', '#2563eb'], ['Observación', '#eab308'], ['Detección', '#f97316'],
-    ['IR', '#dc2626', 'dash'], ['Zona ciega', '#94a3b8'], ['Sombra', '#0f172a'],
+    ['IR', '#dc2626', 'dash'], ['Zona ciega', '#94a3b8'], ['Sombra', '#0f172a'], ['Analítica', '#7c3aed'],
   ];
   return (
     <div className="pointer-events-none absolute bottom-3 left-3 z-10 flex gap-3 rounded-lg bg-white px-3 py-1.5 text-xs shadow">

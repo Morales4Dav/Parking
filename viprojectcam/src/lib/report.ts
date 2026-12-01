@@ -22,8 +22,8 @@ interface Snapshot { url: string; w: number; h: number }
 
 async function captureMap(map: MlMap, project: Project, bounds: [[number, number], [number, number]], focusId: string | null): Promise<Snapshot> {
   const floor = project.floors[0];
-  const scene = buildScene(floor, { dori: true, ir: true, ciega: true, sombras: true, focusId });
-  for (const k of ['bands', 'blind', 'shadows', 'outlines', 'ir', 'walls', 'rulers', 'rulerEnds', 'targets'] as const) {
+  const scene = buildScene(floor, { dori: true, ir: true, ciega: true, sombras: true, analitica: true, focusId, project });
+  for (const k of ['bands', 'analytics', 'blind', 'shadows', 'outlines', 'analyticsEdge', 'ir', 'walls', 'rulers', 'rulerEnds', 'targets'] as const) {
     (map.getSource(k) as GeoJSONSource).setData(scene[k]);
   }
   map.fitBounds(bounds, { padding: 60, animate: false, maxZoom: 20.5 });
@@ -182,7 +182,9 @@ function subTitle(doc: jsPDF, t: string, x: number, y: number) {
 const lensOf = (s: CameraState) =>
   s.product.lens.maxMm > s.product.lens.minMm ? `${f1(s.optics.focalMm)} mm (${s.product.lens.minMm}-${s.product.lens.maxMm})` : `${s.product.lens.minMm} mm`;
 const keyRange = (s: CameraState) =>
-  s.optics.isThermal && s.product.thermal ? `Det. persona ${s.product.thermal.johnson.det[0]} m (Johnson)` : `D ${f1(s.optics.dori.D)} / I ${f1(s.optics.dori.I)} m`;
+  s.analytics
+    ? `Analítica ${f1(s.analytics.reachM)} m`
+    : s.optics.isThermal && s.product.thermal ? `Det. persona ${s.product.thermal.johnson.det[0]} m (Johnson)` : `D ${f1(s.optics.dori.D)} / I ${f1(s.optics.dori.I)} m`;
 
 /* ---------- informe ---------- */
 
@@ -190,7 +192,7 @@ export async function generateReport(project: Project, author: User | undefined,
   const map = mapRef.current;
   if (!map) throw new Error('Abre el editor del proyecto para generar el informe');
   const floor = project.floors[0];
-  const scene = buildScene(floor, { dori: true, ir: true, ciega: true, sombras: true });
+  const scene = buildScene(floor, { dori: true, ir: true, ciega: true, sombras: true, analitica: true, project });
   const states = scene.states;
   const saved = { center: map.getCenter(), zoom: map.getZoom() };
   const total = 2 + states.length;
@@ -230,7 +232,7 @@ export async function generateReport(project: Project, author: User | undefined,
     const legend: [string, string][] = [
       ['Identificación (250 px/m)', DORI_COLOR.I], ['Reconocimiento (125 px/m)', DORI_COLOR.R],
       ['Observación (62,5 px/m)', DORI_COLOR.O], ['Detección (25 px/m)', DORI_COLOR.D],
-      ['Alcance IR', '#dc2626'], ['Zona ciega', '#94a3b8'], ['Sombra de muro', '#0f172a'],
+      ['Alcance IR', '#dc2626'], ['Zona ciega', '#94a3b8'], ['Sombra de muro', '#0f172a'], ['Alcance con analítica', '#7c3aed'],
     ];
     doc.setFontSize(8);
     for (const [l, c] of legend) {
@@ -367,6 +369,15 @@ export async function generateReport(project: Project, author: User | undefined,
         }
         y = kv(doc, [['Zona ciega', `${f1(o.blindM)} m`]], X, y, W, 4.8);
         if (s.product.category === 'lpr') y = kv(doc, [['Px de matrícula al objetivo', `${Math.round(platePixels(s.ppm))} px`]], X, y, W, 4.8);
+      }
+      if (s.analytics) {
+        const a = s.analytics;
+        y = subTitle(doc, 'Alcance con analítica', X, y + 3);
+        y = kv(doc, [
+          ['Analítica', a.product ? `${a.product.vendor} ${a.product.product}` : 'Indicada por el usuario'],
+          ['Detección de persona', `${f1(a.reachM)} m${a.reachM < a.rangeM - 0.5 ? ` (recortado por inclinación; ${f1(a.rangeM)} m)` : ''}`],
+          ...(a.pxRequired ? ([['Criterio', `persona >= ${Math.round(a.pxRequired)} px de alto`]] as [string, string][]) : []),
+        ], X, y, W, 4.6);
       }
       y = subTitle(doc, `Objetivo a ${f1(s.targetDistM)} m`, X, y + 3);
       kv(doc, [

@@ -8,6 +8,8 @@ import { mapRef } from '../../lib/mapRef';
 import { fmtM, distM } from '../../lib/geo';
 import { rulerLength } from '../../lib/scene';
 import CameraPanel from './CameraPanel';
+import { ANALYTICS, analyticsLabel } from '../../data/analytics';
+import { kindOf } from '../../lib/analytics';
 import { Section, Slider } from './ui';
 
 export default function RightPanel({ project, floor, readOnly }: { project: Project; floor: Floor; readOnly: boolean }) {
@@ -174,9 +176,41 @@ function ProjectPanel({ project, floor, readOnly }: { project: Project; floor: F
         )}
       </Section>
 
+      <AnalyticsProjectSection project={project} floor={floor} readOnly={readOnly} />
+
       <Section title="Muros y obstáculos">
         <p className="text-sm text-slate-600">{floor.walls.length} muros · {floor.markups.filter((m) => m.kind === 'regla').length} medidas</p>
       </Section>
     </div>
+  );
+}
+
+function AnalyticsProjectSection({ project, floor, readOnly }: { project: Project; floor: Floor; readOnly: boolean }) {
+  const { updateProject } = useStore.getState();
+  const kinds = floor.devices.map((d) => {
+    const p = productById(d.productId);
+    return p ? kindOf(p) : 'visible';
+  });
+  const nT = kinds.filter((k) => k === 'termica').length;
+  const nV = kinds.length - nT;
+  const set = (k: 'thermalId' | 'visibleId', v: string) =>
+    updateProject(project.id, (p) => ({ analytics: { ...(p.analytics ?? {}), [k]: v || undefined } }));
+  const sel = (k: 'thermalId' | 'visibleId', kind: 'termica' | 'visible', label: string, n: number) => (
+    <label className="mb-3 block">
+      <span className="label">{label} <span className="font-normal text-slate-400">({n} en el plano)</span></span>
+      <select className="input" disabled={readOnly} value={project.analytics?.[k] ?? ''} onChange={(e) => set(k, e.target.value)}>
+        <option value="">No llevan analítica</option>
+        {ANALYTICS.filter((a) => a.kind === kind).map((a) => (
+          <option key={a.id} value={a.id}>{analyticsLabel(a)}{a.ref ? '' : ' (sin datos)'}</option>
+        ))}
+      </select>
+    </label>
+  );
+  return (
+    <Section title="Analítica">
+      <p className="mb-3 text-xs text-slate-500">Se aplica a todas las cámaras de ese tipo; en cada cámara se puede cambiar.</p>
+      {sel('thermalId', 'termica', '¿Las térmicas llevan analítica?', nT)}
+      {sel('visibleId', 'visible', '¿Las visibles llevan analítica?', nV)}
+    </Section>
   );
 }

@@ -38,6 +38,8 @@ export interface Project {
   floors: Floor[];
   /** Unidades editadas a mano en el presupuesto, por clave de línea. */
   budgetUnits?: Record<string, number>;
+  /** Analítica que llevan por defecto las cámaras del proyecto (id de data/analytics.ts). */
+  analytics?: { thermalId?: string; visibleId?: string };
   createdAt: string;
   updatedAt: string;
 }
@@ -94,11 +96,11 @@ export interface PlacedCamera {
   targetDistanceM?: number;
   /** Rumbo del muñeco respecto al norte (por defecto, el de la cámara). */
   targetBearingDeg?: number;
-  analytics?: {
-    mode: 'externa' | 'camara';
-    vendor?: 'Davantis' | 'Xtralis' | 'Videologic' | 'Otra';
-    product?: string;
-  };
+  /**
+   * Analítica de esta cámara. 'proyecto' (por defecto) = la que tenga el proyecto para su tipo;
+   * 'ninguna'; 'manual' = alcance escrito a mano; o el id de una analítica de data/analytics.ts.
+   */
+  analytics?: { choice: 'proyecto' | 'ninguna' | 'manual' | string; manualRangeM?: number };
   notes?: string;
   locked?: boolean;
   color?: string;
