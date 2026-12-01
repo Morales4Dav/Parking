@@ -238,10 +238,14 @@ def apply_fichas(products: dict[str, dict], path: str) -> int:
         if hmin:
             p["hfovDeg"] = {"atMin": hmin, **({"atMax": n["hmax"]} if n.get("hmax") else {})}
             src["hfov"] = "ficha"; pending.discard("ángulo")
+        if n.get("vmin"):
+            p["vfovDeg"] = {"atMin": n["vmin"], **({"atMax": n["vmax"]} if n.get("vmax") else {})}
         if n.get("ir"):
             p["irM"] = n["ir"]; src["ir"] = "ficha"
         if all(n.get(k) for k in ("Dmin", "Omin", "Rmin", "Imin")):
             p["dori"] = {"atMin": {"D": n["Dmin"], "O": n["Omin"], "R": n["Rmin"], "I": n["Imin"]}}
+            if all(n.get(k) for k in ("Dmax", "Omax", "Rmax", "Imax")):
+                p["dori"]["atMax"] = {"D": n["Dmax"], "O": n["Omax"], "R": n["Rmax"], "I": n["Imax"]}
             src["dori"] = "ficha"; pending.discard("DORI")
         elif (p.get("sensorWidthMm") or p.get("pixelPitchUm")) and p.get("sources", {}).get("resolution") == "ficha":
             pending.discard("DORI")  # se calcula con lente + sensor real + resolución
