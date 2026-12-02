@@ -1,13 +1,11 @@
 import { useRef, useState } from 'react';
 import { useStore, useCurrentUser, permissionFor } from '../store/store';
 import { USERS } from '../data/users';
-import Logo from './Logo';
+import AppHeader from './AppHeader';
+import SatThumb from './SatThumb';
 import { SERVER_MODE } from '../api';
 import { ensureFull, loadProjects, openProjectFromServer } from '../sync';
-import { FeedbackButton } from './Feedback';
 import type { Project } from '../types';
-import { buildLabel } from '../data/catalog';
-import UserMenu from './UserMenu';
 import NewProjectModal from './NewProjectModal';
 import { TYPE_LABEL } from './ProjectTypes';
 import { exportProjectJson, readProjectJson } from '../lib/projectFile';
@@ -23,97 +21,113 @@ export default function ProjectList() {
   const [q, setQ] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const visible = projects
-    .map((p) => ({ p, perm: permissionFor(p, user) }))
-    .filter((x) => x.perm && `${x.p.name} ${x.p.client ?? ''}`.toLowerCase().includes(q.toLowerCase()));
+  const [filter, setFilter] = useState<'todos' | 'mios' | 'compartidos' | 'perimetral' | 'lpr'>('todos');
+  const all = projects.map((p) => ({ p, perm: permissionFor(p, user) })).filter((x) => x.perm);
+  const visible = all
+    .filter((x) => `${x.p.name} ${x.p.client ?? ''} ${x.p.address ?? ''}`.toLowerCase().includes(q.toLowerCase()))
+    .filter(({ p, perm }) =>
+      filter === 'todos' ? true
+      : filter === 'mios' ? perm === 'propietario'
+      : filter === 'compartidos' ? perm !== 'propietario'
+      : p.type === filter);
+  const shared = all.filter((x) => x.perm !== 'propietario').length;
+  const navCls = (on: boolean) => `flex h-16 items-center border-b-[3px] font-title text-[16px] font-semibold ${on ? 'border-vt-red text-vt-red' : 'border-transparent text-vt-ink hover:text-vt-red'}`;
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex h-14 items-center gap-8 bg-navy px-5">
-        <Logo />
-        <nav className="flex gap-6 text-sm text-slate-300">
-          <span className="font-semibold text-white">Proyectos</span>
-          <span title="Fase 2">Catálogo</span>
-          {SERVER_MODE && user?.role === 'admin' && <button className="hover:text-white" onClick={() => useStore.getState().setView('admin')}>Administración</button>}
-          {SERVER_MODE && <button className="hover:text-white" onClick={() => useStore.getState().setView('feedback')}>Mis comentarios</button>}
-        </nav>
-        <span className="ml-auto text-xs text-slate-400">{buildLabel()}</span>
-        <FeedbackButton />
-        <UserMenu />
-      </header>
-
-      <main className="mx-auto w-full max-w-6xl flex-1 overflow-auto p-8">
-        <div className="mb-6 flex items-center gap-3">
-          <div>
-            <h1 className="text-2xl font-bold">Proyectos</h1>
-            <p className="text-sm text-slate-500">
-              {user?.role === 'admin' ? 'Como administrador ves todos los proyectos.' : 'Tus proyectos y los compartidos contigo.'}
-            </p>
-          </div>
-          <input className="input ml-auto w-64" placeholder="Buscar proyecto o cliente" value={q} onChange={(e) => setQ(e.target.value)} />
-          {SERVER_MODE && <button className="btn-ghost" onClick={() => loadProjects().catch((e) => showToast(e.message))} title="Ver los últimos cambios de otros usuarios">Actualizar</button>}
-          <button className="btn-ghost" onClick={() => fileRef.current?.click()}>Importar JSON</button>
-          <input
-            ref={fileRef}
-            type="file"
-            accept=".json,application/json"
-            hidden
-            onChange={async (e) => {
-              const f = e.target.files?.[0];
-              e.target.value = '';
-              if (!f) return;
-              try {
-                importProject(await readProjectJson(f));
-                showToast('Proyecto importado');
-              } catch (err) {
-                showToast((err as Error).message);
-              }
-            }}
-          />
-          <button className="btn-primary" onClick={() => setCreating(true)}>+ Nuevo proyecto</button>
+      <AppHeader>
+        <div className="flex h-10 w-[380px] items-center gap-2 rounded-lg bg-[#f1f1f1] px-3 text-sm">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#8a8a8a" strokeWidth="2.2"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg>
+          <input className="flex-1 bg-transparent outline-none placeholder:text-[#8a8a8a]" placeholder="Buscar proyecto, cliente o dirección…" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
+        <nav className="flex gap-6">
+          <span className={navCls(true)}>Proyectos</span>
+          {SERVER_MODE && user?.role === 'admin' && <button className={navCls(false)} onClick={() => useStore.getState().setView('admin')}>Administración</button>}
+          {SERVER_MODE && <button className={navCls(false)} onClick={() => useStore.getState().setView('feedback')}>Mis comentarios</button>}
+        </nav>
+      </AppHeader>
 
-        {visible.length === 0 ? (
-          <div className="rounded-2xl border-2 border-dashed border-slate-300 p-16 text-center text-slate-500">
-            No hay proyectos todavía. Crea el primero con <b>Nuevo proyecto</b>.
+      <main className="flex-1 overflow-auto">
+        <div className="mx-auto w-full max-w-[1400px] px-8 pb-10">
+          <div className="pt-4 text-[13px] text-vt-ink">Inicio <span className="mx-1.5 text-[#9a9a9a]">/</span> Proyectos</div>
+          <div className="mt-3 flex flex-wrap items-end gap-3">
+            <div>
+              <h1 className="font-title text-[32px] font-normal leading-tight text-vt-ink">{user?.role === 'admin' && SERVER_MODE ? 'Proyectos' : 'Mis proyectos'}</h1>
+              <p className="text-sm text-vt-mute">
+                {all.length} proyecto{all.length === 1 ? '' : 's'}{shared ? ` · ${shared} compartido${shared === 1 ? '' : 's'} contigo` : ''}
+                {user?.role === 'admin' && SERVER_MODE ? ' · como administrador ves todos' : ''}
+              </p>
+            </div>
+            <div className="ml-auto flex flex-wrap items-center gap-2">
+              {([['todos', 'Todos'], ['mios', 'Míos'], ['compartidos', 'Compartidos'], ['perimetral', 'Perimetral'], ['lpr', 'LPR']] as const).map(([k, l]) => (
+                <button key={k} className={filter === k ? 'chip-on' : 'chip'} onClick={() => setFilter(k)}>{l}</button>
+              ))}
+              {SERVER_MODE && <button className="btn-ghost ml-2" onClick={() => loadProjects().catch((e) => showToast(e.message))} title="Ver los últimos cambios de otros usuarios">Actualizar</button>}
+              <button className="btn-ghost" onClick={() => fileRef.current?.click()}>Importar</button>
+              <input
+                ref={fileRef}
+                type="file"
+                accept=".json,application/json"
+                hidden
+                onChange={async (e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = '';
+                  if (!f) return;
+                  try {
+                    importProject(await readProjectJson(f));
+                    showToast('Proyecto importado');
+                  } catch (err) {
+                    showToast((err as Error).message);
+                  }
+                }}
+              />
+              <button className="btn-primary" onClick={() => setCreating(true)}>＋ Nuevo proyecto</button>
+            </div>
           </div>
-        ) : (
-          <div className="grid grid-cols-3 gap-4">
-            {visible.map(({ p, perm }) => {
-              const cams = (p as Project & { cameraCount?: number }).cameraCount ?? p.floors.reduce((n, f) => n + f.devices.length, 0);
-              const owner = USERS.find((u) => u.id === p.ownerId);
-              return (
-                <div key={p.id} className="flex flex-col rounded-2xl border bg-white p-5 shadow-sm">
-                  <button className="text-left" onClick={() => open(p.id)}>
-                    <div className="mb-1 flex gap-2 text-[11px] font-semibold">
-                      <span className="rounded bg-slate-100 px-2 py-0.5">{TYPE_LABEL[p.type]}</span>
-                      <span className="rounded bg-slate-100 px-2 py-0.5">{p.base === 'mapa' ? 'Mapa' : 'Plano'}</span>
-                      <span className={`rounded px-2 py-0.5 ${perm === 'ver' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>{PERM_LABEL[perm!]}</span>
+
+          {visible.length === 0 ? (
+            <div className="mt-6 rounded-md border-2 border-dashed border-slate-300 p-16 text-center text-vt-mute">
+              {all.length === 0 ? <>No hay proyectos todavía. Crea el primero con <b>Nuevo proyecto</b>.</> : 'Ningún proyecto con ese filtro.'}
+            </div>
+          ) : (
+            <div className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
+              {visible.map(({ p, perm }) => {
+                const cams = (p as Project & { cameraCount?: number }).cameraCount ?? p.floors.reduce((n, f) => n + f.devices.length, 0);
+                const owner = USERS.find((u) => u.id === p.ownerId);
+                const typeStyle = p.type === 'perimetral' ? 'bg-vt-soft text-vt-red2' : p.type === 'lpr' ? 'bg-sky-100 text-sky-800' : 'bg-white text-vt-ink';
+                return (
+                  <div key={p.id} className="card group flex flex-col overflow-hidden transition hover:shadow-md">
+                    <button className="relative h-40 w-full" onClick={() => open(p.id)} title="Abrir">
+                      {p.base === 'mapa' && p.center ? (
+                        <SatThumb lat={p.center.lat} lng={p.center.lng} zoom={Math.min(18, Math.max(15, Math.round(p.center.zoom)))} className="absolute inset-0" />
+                      ) : (
+                        <div className="absolute inset-0 grid place-items-center bg-[repeating-linear-gradient(0deg,#eef0f2_0_23px,#dfe3e8_23px_24px),repeating-linear-gradient(90deg,transparent_0_23px,#dfe3e8_23px_24px)] text-sm font-semibold text-vt-mute">Plano del cliente</div>
+                      )}
+                      <span className={`badge absolute left-3 top-3 shadow ${typeStyle}`}>{TYPE_LABEL[p.type === 'cctv' ? 'generico' : p.type]}</span>
+                      {perm !== 'propietario' && <span className={`badge absolute right-3 top-3 shadow ${perm === 'ver' ? 'bg-amber-100 text-amber-800' : 'bg-white text-vt-ink'}`}>Compartido · {PERM_LABEL[perm!].toLowerCase()}</span>}
+                    </button>
+                    <button className="flex-1 px-4 pt-3 text-left" onClick={() => open(p.id)}>
+                      <div className="font-title text-[18px] font-semibold leading-snug text-vt-ink">{p.name}</div>
+                      <div className="truncate text-[13px] text-[#8a8a8a]">{p.client || 'Sin cliente'}{p.address ? ` · ${p.address}` : ''}</div>
+                      <div className="mt-3 flex items-center justify-between text-[12.5px] text-vt-ink">
+                        <span>{cams} cámara{cams === 1 ? '' : 's'}{owner && perm !== 'propietario' ? ` · de ${owner.name}` : ''}</span>
+                        <span className="text-[#9a9a9a]">{new Date(p.updatedAt).toLocaleDateString('es-ES')}</span>
+                      </div>
+                    </button>
+                    <div className="mt-3 flex gap-3 border-t border-vt-line px-4 py-2.5 text-xs">
+                      <button className="link" onClick={() => open(p.id)}>Abrir</button>
+                      <button className="text-vt-mute hover:text-vt-ink" onClick={async () => { if (!SERVER_MODE || (await ensureFull(p.id))) duplicateProject(p.id); }}>Duplicar</button>
+                      <button className="text-vt-mute hover:text-vt-ink" onClick={async () => { const full = SERVER_MODE ? await ensureFull(p.id) : p; if (full) exportProjectJson(full); }}>Exportar</button>
+                      {perm === 'propietario' && (
+                        <button className="ml-auto text-vt-mute hover:text-vt-red" onClick={() => confirm(`¿Eliminar «${p.name}»?`) && deleteProject(p.id)}>Eliminar</button>
+                      )}
                     </div>
-                    <b className="block text-lg leading-tight">{p.name}</b>
-                    <span className="text-sm text-slate-500">{p.client || 'Sin cliente'}</span>
-                    <div className="mt-3 text-xs text-slate-500">
-                      {cams} cámara{cams === 1 ? '' : 's'} · {owner?.name ?? '—'} · {new Date(p.updatedAt).toLocaleDateString('es-ES')}
-                    </div>
-                  </button>
-                  <div className="mt-4 flex gap-2 border-t pt-3 text-xs">
-                    <button className="font-semibold text-blue-700" onClick={() => open(p.id)}>Abrir</button>
-                    <button className="text-slate-600" onClick={async () => { if (!SERVER_MODE || (await ensureFull(p.id))) duplicateProject(p.id); }}>Duplicar</button>
-                    <button className="text-slate-600" onClick={async () => { const full = SERVER_MODE ? await ensureFull(p.id) : p; if (full) exportProjectJson(full); }}>Exportar JSON</button>
-                    {perm === 'propietario' && (
-                      <button
-                        className="ml-auto text-red-600"
-                        onClick={() => confirm(`¿Eliminar «${p.name}»?`) && deleteProject(p.id)}
-                      >
-                        Eliminar
-                      </button>
-                    )}
                   </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
+                );
+              })}
+            </div>
+          )}
+        </div>
       </main>
       {creating && <NewProjectModal onClose={() => setCreating(false)} />}
     </div>

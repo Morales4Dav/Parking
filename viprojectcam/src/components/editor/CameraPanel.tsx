@@ -18,12 +18,17 @@ import { BlindCoverChildNote, BlindCoverSection, ChannelsSection, StreetLinks, T
 import { useState } from 'react';
 import CameraIcon, { FORM_NAME } from '../CameraIcon';
 
+type Tab = 'resumen' | 'instalacion' | 'alcance' | 'analitica' | 'canales';
+/** Se recuerda la pestaña al pasar de una cámara a otra. */
+let lastTab: Tab = 'resumen';
+
 const n1 = (n: number) => n.toLocaleString('es-ES', { maximumFractionDigits: 1 });
 
 export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamera; floor: Floor; readOnly: boolean }) {
   const { updateCamera, removeCamera } = useStore.getState();
   const project = useOpenProject();
   const [big, setBig] = useState(false);
+  const [tab, setTab] = useState<Tab>(lastTab);
   const cs = cameraState(cam, floor, project);
   if (!cs) return <div className="p-5 text-sm text-red-600">Producto {cam.productId} no encontrado en el catálogo.</div>;
   const { product: p, optics: o } = cs;
@@ -35,40 +40,59 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
   const isLpr = p.category === 'lpr';
 
   const typeLabel = `${FORM_NAME[p.form]} · ${p.category === 'termica' ? 'térmica' : p.category === 'ptz' ? 'PTZ' : p.category === 'lpr' ? 'LPR' : 'IP'}`;
+  const showAnalytics = supportsAnalytics(p) && !cam.parentId;
+  const showChannels = !!p.channels?.length && !cam.parentId;
+  const tabs: [Tab, string][] = [['resumen', 'Resumen'], ['instalacion', 'Instalación'], ['alcance', 'Alcance'], ...(showAnalytics ? [['analitica', 'Analítica'] as [Tab, string]] : []), ...(showChannels ? [['canales', 'Canales'] as [Tab, string]] : [])];
+  const current: Tab = tabs.some(([k]) => k === tab) ? tab : 'resumen';
+  const setTabK = (k: Tab) => { lastTab = k; setTab(k); };
+  const anaLabel = cs.analytics ? (cs.analytics.method === 'camara' ? 'Analítica de la cámara' : cs.analytics.product ? `${cs.analytics.product.vendor} ${cs.analytics.product.product}` : 'Analítica') : null;
+  const child = floor.devices.find((d) => d.parentId === cam.id);
   return (
-    <div>
-      {/* Cabecera */}
-      <div className="flex gap-3 border-b px-5 py-4">
-        <div className="grid h-14 w-14 shrink-0 place-items-center rounded-xl bg-slate-100 text-navy" title={FORM_NAME[p.form]}>
-          <CameraIcon form={p.form} size={34} />
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="text-xs font-bold uppercase tracking-wide text-slate-500">
-            <span className="mr-1 rounded bg-navy px-1.5 py-0.5 text-white">{cam.label}</span>
-            {p.brand} · {CATEGORY_LABEL[p.category]}
+    <div className="pb-6">
+      {/* Cabecera: ficha con el borde rojo, como «Producto recomendado» en la web */}
+      <div className="card mx-3 mt-3 border-l-4 border-vt-red px-4 py-3.5">
+        <div className="flex gap-3">
+          <div className="grid h-14 w-14 shrink-0 place-items-center rounded-lg bg-[#f1f1f1] text-vt-ink" title={FORM_NAME[p.form]}>
+            <CameraIcon form={p.form} size={32} />
           </div>
-          <div className="flex items-center gap-2">
-            <div className="truncate text-lg font-bold">{refOf(p)}</div>
-            {!readOnly && (
-              <button className="ml-auto shrink-0 rounded-md border px-2 py-0.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" title="Copia con los mismos ajustes (Ctrl+D)" onClick={() => useStore.getState().duplicateCamera(cam.id)}>
-                Duplicar
-              </button>
-            )}
-          </div>
-          {!!p.specsPending?.length && (
-            <div className="mt-0.5 text-[11px] font-semibold text-amber-700" title={`Pendiente de ficha: ${p.specsPending.join(', ')}${p.description ? ` · «${p.description}»` : ''}`}>
-              Datos estimados · pendiente de ficha
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-xs text-[#8a8a8a]">
+              <span className="mr-1 rounded bg-vt-ink px-1.5 py-0.5 font-bold text-white">{cam.label}</span>
+              {p.brand} · {CATEGORY_LABEL[p.category]}
             </div>
+            <div className="truncate font-title text-[20px] font-semibold leading-tight text-vt-ink" title={refOf(p)}>{refOf(p)}</div>
+          </div>
+          {!readOnly && (
+            <button className="h-7 shrink-0 rounded-md border border-slate-300 px-2 text-xs font-semibold text-vt-ink hover:border-vt-red hover:text-vt-red" title="Copia con los mismos ajustes (Ctrl+D)" onClick={() => useStore.getState().duplicateCamera(cam.id)}>
+              Duplicar
+            </button>
+          )}
+        </div>
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {!!p.channels?.length && <span className="badge bg-sky-100 text-sky-800">{p.channels.length + 1} CH</span>}
+          {child && <span className="badge bg-emerald-100 text-emerald-800">Ángulo ciego cubierto</span>}
+          {cam.corridor && <span className="badge bg-[#efefef] text-[#555]">Modo pasillo</span>}
+          {anaLabel && <span className="badge bg-violet-100 text-violet-800">{anaLabel}</span>}
+          {p.lpr && <span className="badge bg-sky-100 text-sky-800">Lee matrículas</span>}
+          {!!p.specsPending?.length && (
+            <span className="badge bg-amber-100 text-amber-800" title={`Pendiente de ficha: ${p.specsPending.join(', ')}${p.description ? ` · «${p.description}»` : ''}`}>Datos estimados</span>
           )}
         </div>
       </div>
 
-      {cam.parentId && <BlindCoverChildNote cam={cam} floor={floor} />}
+      {cam.parentId && <div className="mx-3 mt-3 overflow-hidden rounded-md"><BlindCoverChildNote cam={cam} floor={floor} /></div>}
 
-      {cam.generic && !cam.parentId && <GenericEditor g={cam.generic} readOnly={readOnly} onChange={(g) => up({ generic: g })} />}
+      <div className="tabs mx-4 mt-4 !gap-3.5 text-[14px]">
+        {tabs.map(([k, l]) => (
+          <button key={k} className={current === k ? 'tab-on' : 'tab'} onClick={() => setTabK(k)}>{l}</button>
+        ))}
+      </div>
 
+      {current === 'resumen' && (
+        <>
+          {cam.generic && !cam.parentId && <GenericEditor g={cam.generic} readOnly={readOnly} onChange={(g) => up({ generic: g })} />}
       {/* 1 · Lo principal: resolución, lente, IR y tipo */}
-      <div className="grid grid-cols-2 gap-2 border-b px-5 py-4">
+      <div className="card mx-3 mt-3 grid grid-cols-2 gap-2 px-4 py-4">
         <Kpi label="Resolución" value={p.category === 'termica' && p.thermal ? `Térmica ${p.thermal.w}×${p.thermal.h}` : `${p.resolution.mp} MP · ${p.resolution.w}×${p.resolution.h}`} />
         <Kpi label="Lente" value={vari ? `${n1(o.focalMm)} mm (${p.lens.minMm}–${p.lens.maxMm})` : `${p.lens.minMm} mm fija`} />
         <Kpi label="Alcance IR" value={p.irM ? `${p.irM} m` : <span className="text-slate-400" title="La ficha no da el alcance IR">sin dato</span>} />
@@ -80,6 +104,87 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
         )}
       </div>
 
+      {/* Vista desde la cámara */}
+      {project && (
+        <Section title="Vista desde la cámara" right={<button className="text-xs font-semibold text-vt-red" onClick={() => setBig(true)}>Ampliar</button>}>
+          <CameraView3D cs={cs} floor={floor} project={project} width={318} />
+          <p className="mt-1.5 text-[11px] text-slate-500">
+            Simulación con la posición, altura, inclinación y ángulos de la cámara: el suelo es {project.base === 'mapa' ? 'el satélite o el callejero' : 'el plano'} proyectado{project.base === 'mapa' && project.terrain !== false ? ' con el relieve' : ''}, y los muros con su altura. No es una foto.
+          </p>
+          {project.base === 'mapa' && (
+            <div className="mt-2">
+              <div className="mb-1 text-[11px] font-semibold text-slate-500">Fotos reales de la calle (otra pestaña)</div>
+              <StreetLinks cam={cam} hfovDeg={o.hfovDeg} tiltDeg={o.tiltDeg} />
+              <p className="mt-1 text-[10px] text-slate-400">Fotos tomadas a pie de calle, no a la altura de la cámara.</p>
+            </div>
+          )}
+          {big && (
+            <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-6" onClick={() => setBig(false)}>
+              <div className="max-h-full overflow-auto rounded-xl bg-white p-4 shadow-xl" onClick={(e) => e.stopPropagation()}>
+                <div className="mb-2 flex items-center gap-3">
+                  <b>{cam.label} · {refOf(p)}</b>
+                  <span className="text-xs text-slate-500">Altura {n1(cam.heightM)} m · inclinación {n1(o.tiltDeg)}° · {cardinal(cam.bearingDeg)}</span>
+                  <button className="ml-auto rounded-md border px-2 py-0.5 text-sm" onClick={() => setBig(false)}>Cerrar</button>
+                </div>
+                <CameraView3D cs={cs} floor={floor} project={project} width={Math.min(1000, (typeof window !== 'undefined' ? window.innerWidth : 1000) - 100)} />
+              </div>
+            </div>
+          )}
+        </Section>
+      )}
+
+          <div className="card mx-3 mt-3 grid grid-cols-2 gap-x-4 gap-y-3 px-4 py-3.5">
+            {([
+              ['Altura', `${n1(cam.heightM)} m`, null],
+              ['Inclinación', o.usesTilt ? `${n1(o.tiltDeg)}°` : 'PTZ', o.usesTilt && o.tiltAuto ? 'auto' : null],
+              [o.isThermal ? 'Detección persona' : 'Detección', fmtM(o.dori.D, 0), null],
+              ['Zona ciega', o.usesTilt ? fmtM(o.blindM) : '—', null],
+            ] as [string, string, string | null][]).map(([l, v, x]) => (
+              <div key={l}>
+                <div className="text-[11px] text-[#8a8a8a]">{l}</div>
+                <b className="font-title text-[18px] text-vt-ink">{v}</b>{x && <span className="ml-1 text-[11px] font-semibold text-emerald-700">{x}</span>}
+              </div>
+            ))}
+            {cs.analytics && (
+              <div className="col-span-2 text-xs">
+                <div className="flex justify-between"><span>{anaLabel}</span><b>{fmtM(cs.analytics.reachM, 0)}</b></div>
+                <div className="mt-1 h-2 overflow-hidden rounded bg-slate-100"><div className="h-full bg-violet-600" style={{ width: `${Math.min(100, (cs.analytics.reachM / Math.max(o.dori.D, cs.analytics.reachM)) * 100)}%` }} /></div>
+              </div>
+            )}
+          </div>
+      {/* Más datos */}
+      <Section title="Más datos">
+        <div className="grid grid-cols-2 gap-2">
+          <Kpi label="Sensor" value={p.category === 'termica' && p.thermal ? `${p.thermal.pitchUm} µm · ${p.thermal.w}×${p.thermal.h}` : `${p.sensor} CMOS`} />
+          <Kpi label="Ángulo horizontal" value={`${n1(o.hfovDeg)}°`} extra={<SourceBadge s={o.hfovSource} />} />
+          <Kpi label="Ángulo vertical" value={`${n1(o.vfovDeg)}°`} />
+          <Kpi label="Coordenadas" value={<span className="text-xs">{cam.position.lat.toFixed(6)}, {cam.position.lng.toFixed(6)}</span>} />
+        </div>
+        {p.description && <p className="mt-2 text-[11px] text-slate-500">Catálogo: «{p.description}»</p>}
+      </Section>
+
+      {/* Notas y acciones */}
+      <Section title="Notas">
+        <textarea
+          className="input h-20"
+          placeholder="Soporte, caja, observaciones de obra…"
+          value={cam.notes ?? ''}
+          disabled={readOnly}
+          onChange={(e) => up({ notes: e.target.value })}
+        />
+        {!readOnly && (
+          <div className="mt-3 flex gap-2">
+            <button className="btn-ghost" title="Copia con los mismos ajustes (Ctrl+D)" onClick={() => useStore.getState().duplicateCamera(cam.id)}>Duplicar</button>
+            <button className="btn-ghost" onClick={() => updateCamera(cam.id, { locked: !cam.locked })}>{cam.locked ? 'Desbloquear' : 'Bloquear'}</button>
+            <button className="btn-ghost text-red-600" onClick={() => removeCamera(cam.id)}>Eliminar</button>
+          </div>
+        )}
+      </Section>
+        </>
+      )}
+
+      {current === 'instalacion' && (
+        <>
       {/* 2 · Instalación */}
       <Section title="Instalación">
         <div className="grid grid-cols-2 gap-4">
@@ -109,70 +214,6 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
         )}
         <TerrainInfoBox cs={cs} project={project} />
       </Section>
-
-      {/* 3 · Lo que ve la cámara */}
-      <Section
-        title={`Lo que ve a ${fmtM(cs.targetDistM)}`}
-        right={
-          cs.obstructed ? (
-            <span className="rounded bg-red-100 px-2 py-0.5 text-xs font-bold text-red-700">Obstruido</span>
-          ) : !cs.inFov ? (
-            <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-600">{cs.outReason === 'zona ciega' ? 'En la zona ciega' : cs.outReason === 'fuera del ángulo' ? 'Fuera del ángulo' : 'Más allá del alcance'}</span>
-          ) : (
-            <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">
-              {cs.level ? DORI_LABEL[cs.level] : 'Sin nivel DORI'} · {Math.round(cs.ppm)} px/m
-            </span>
-          )
-        }
-      >
-        <TargetSim ppm={cs.ppm} inIr={!!p.irM && cs.targetDistM <= p.irM} obstructed={cs.obstructed} outOfView={cs.inFov ? false : cs.outReason === 'zona ciega' ? 'En la zona ciega' : cs.outReason === 'fuera del ángulo' ? 'Fuera del ángulo' : 'Más allá del alcance'} />
-        <input
-          type="range"
-          className="mt-3 w-full accent-blue-700"
-          min={0.5}
-          max={maxTarget}
-          step={0.5}
-          value={Math.min(cs.targetDistM, maxTarget)}
-          disabled={readOnly}
-          onChange={(e) => up({ targetDistanceM: parseFloat(e.target.value) })}
-          aria-label="Distancia del objetivo"
-        />
-        <div className="flex justify-between text-[11px] text-slate-500"><span>0 m</span><span>Arrastra el muñeco en el mapa o aquí</span><span>{maxTarget} m</span></div>
-        <div className={`mt-2 rounded-lg p-2 text-xs ${platePixels(cs.ppm) >= 130 ? 'bg-emerald-50 text-emerald-900' : 'bg-sky-50 text-sky-900'}`}>
-          Matrícula: <b>{Math.round(platePixels(cs.ppm))} px</b> de ancho · {platePixels(cs.ppm) >= 130 ? 'suficiente para lectura automática (≥ 130 px)' : platePixels(cs.ppm) >= 70 ? 'legible a ojo, insuficiente para lectura automática' : 'no legible'}
-          {isLpr ? '. Asistente de carril y ángulos en fase 2.' : '.'}
-        </div>
-        <p className="mt-2 text-[11px] text-slate-500">Se dibuja con los píxeles que caen sobre la persona y la matrícula a esa distancia, aplicando el 70 % de detalle útil de una cámara real (factor de Kell). No incluye movimiento, lluvia ni contraluz, que en la realidad restan.</p>
-      </Section>
-
-      {/* Vista desde la cámara */}
-      {project && (
-        <Section title="Vista desde la cámara" right={<button className="text-xs font-semibold text-blue-700" onClick={() => setBig(true)}>Ampliar</button>}>
-          <CameraView3D cs={cs} floor={floor} project={project} width={318} />
-          <p className="mt-1.5 text-[11px] text-slate-500">
-            Simulación con la posición, altura, inclinación y ángulos de la cámara: el suelo es {project.base === 'mapa' ? 'el satélite o el callejero' : 'el plano'} proyectado{project.base === 'mapa' && project.terrain !== false ? ' con el relieve' : ''}, y los muros con su altura. No es una foto.
-          </p>
-          {project.base === 'mapa' && (
-            <div className="mt-2">
-              <div className="mb-1 text-[11px] font-semibold text-slate-500">Fotos reales de la calle (otra pestaña)</div>
-              <StreetLinks cam={cam} hfovDeg={o.hfovDeg} tiltDeg={o.tiltDeg} />
-              <p className="mt-1 text-[10px] text-slate-400">Fotos tomadas a pie de calle, no a la altura de la cámara.</p>
-            </div>
-          )}
-          {big && (
-            <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-6" onClick={() => setBig(false)}>
-              <div className="max-h-full overflow-auto rounded-xl bg-white p-4 shadow-xl" onClick={(e) => e.stopPropagation()}>
-                <div className="mb-2 flex items-center gap-3">
-                  <b>{cam.label} · {refOf(p)}</b>
-                  <span className="text-xs text-slate-500">Altura {n1(cam.heightM)} m · inclinación {n1(o.tiltDeg)}° · {cardinal(cam.bearingDeg)}</span>
-                  <button className="ml-auto rounded-md border px-2 py-0.5 text-sm" onClick={() => setBig(false)}>Cerrar</button>
-                </div>
-                <CameraView3D cs={cs} floor={floor} project={project} width={Math.min(1000, (typeof window !== 'undefined' ? window.innerWidth : 1000) - 100)} />
-              </div>
-            </div>
-          )}
-        </Section>
-      )}
 
       {/* 4 · Vista lateral y cielo */}
       <Section title="Vista lateral">
@@ -204,6 +245,47 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
           </div>
         )}
         <p className="mt-1 text-[11px] text-slate-500">VFOV ≈ {n1(o.vfovDeg)}° (HFOV · pxV/pxH si la ficha no lo da).</p>
+      </Section>
+
+          {project && <BlindCoverSection cs={cs} floor={floor} project={project} readOnly={readOnly} />}
+        </>
+      )}
+
+      {current === 'alcance' && (
+        <>
+      {/* 3 · Lo que ve la cámara */}
+      <Section
+        title={`Lo que ve a ${fmtM(cs.targetDistM)}`}
+        right={
+          cs.obstructed ? (
+            <span className="rounded bg-red-100 px-2 py-0.5 text-xs font-bold text-red-700">Obstruido</span>
+          ) : !cs.inFov ? (
+            <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-600">{cs.outReason === 'zona ciega' ? 'En la zona ciega' : cs.outReason === 'fuera del ángulo' ? 'Fuera del ángulo' : 'Más allá del alcance'}</span>
+          ) : (
+            <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">
+              {cs.level ? DORI_LABEL[cs.level] : 'Sin nivel DORI'} · {Math.round(cs.ppm)} px/m
+            </span>
+          )
+        }
+      >
+        <TargetSim ppm={cs.ppm} inIr={!!p.irM && cs.targetDistM <= p.irM} obstructed={cs.obstructed} outOfView={cs.inFov ? false : cs.outReason === 'zona ciega' ? 'En la zona ciega' : cs.outReason === 'fuera del ángulo' ? 'Fuera del ángulo' : 'Más allá del alcance'} />
+        <input
+          type="range"
+          className="mt-3 w-full accent-[#ca181a]"
+          min={0.5}
+          max={maxTarget}
+          step={0.5}
+          value={Math.min(cs.targetDistM, maxTarget)}
+          disabled={readOnly}
+          onChange={(e) => up({ targetDistanceM: parseFloat(e.target.value) })}
+          aria-label="Distancia del objetivo"
+        />
+        <div className="flex justify-between text-[11px] text-slate-500"><span>0 m</span><span>Arrastra el muñeco en el mapa o aquí</span><span>{maxTarget} m</span></div>
+        <div className={`mt-2 rounded-lg p-2 text-xs ${platePixels(cs.ppm) >= 130 ? 'bg-emerald-50 text-emerald-900' : 'bg-sky-50 text-sky-900'}`}>
+          Matrícula: <b>{Math.round(platePixels(cs.ppm))} px</b> de ancho · {platePixels(cs.ppm) >= 130 ? 'suficiente para lectura automática (≥ 130 px)' : platePixels(cs.ppm) >= 70 ? 'legible a ojo, insuficiente para lectura automática' : 'no legible'}
+          {isLpr ? '. Asistente de carril y ángulos en fase 2.' : '.'}
+        </div>
+        <p className="mt-2 text-[11px] text-slate-500">Se dibuja con los píxeles que caen sobre la persona y la matrícula a esa distancia, aplicando el 70 % de detalle útil de una cámara real (factor de Kell). No incluye movimiento, lluvia ni contraluz, que en la realidad restan.</p>
       </Section>
 
       {/* DORI / térmica */}
@@ -254,7 +336,7 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
                 Haz en el plano: {cs.shownLevel ? `hasta ${DORI_LABEL[cs.shownLevel].toLowerCase()} (${fmtM(cs.shownM, 0)})` : cs.shownM < o.reachM - 0.01 ? `hasta ${fmtM(cs.shownM, 0)}` : `completo (${fmtM(cs.shownM, 0)})`}
               </span>
               {cam.displayRange && !readOnly && (
-                <button className="ml-auto font-semibold text-blue-700" onClick={() => up({ displayRange: undefined })}>Mostrar completo</button>
+                <button className="ml-auto font-semibold text-vt-red" onClick={() => up({ displayRange: undefined })}>Mostrar completo</button>
               )}
             </li>
             <li className="text-[11px] text-slate-500">* Noche = mín(día × {NIGHT_FACTOR}, alcance IR{p.irM ? ` ${p.irM} m` : ''}). Factor provisional, pendiente de validar con pruebas.</li>
@@ -268,41 +350,12 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
       )}
 
 
-      {project && <BlindCoverSection cs={cs} floor={floor} project={project} readOnly={readOnly} />}
+        </>
+      )}
 
-      {project && <ChannelsSection cs={cs} floor={floor} project={project} readOnly={readOnly} />}
+      {current === 'analitica' && <AnalyticsSection cs={cs} readOnly={readOnly} onChange={(a) => up({ analytics: a })} />}
 
-      {/* Analítica */}
-      <AnalyticsSection cs={cs} readOnly={readOnly} onChange={(a) => up({ analytics: a })} />
-
-      {/* Más datos */}
-      <Section title="Más datos">
-        <div className="grid grid-cols-2 gap-2">
-          <Kpi label="Sensor" value={p.category === 'termica' && p.thermal ? `${p.thermal.pitchUm} µm · ${p.thermal.w}×${p.thermal.h}` : `${p.sensor} CMOS`} />
-          <Kpi label="Ángulo horizontal" value={`${n1(o.hfovDeg)}°`} extra={<SourceBadge s={o.hfovSource} />} />
-          <Kpi label="Ángulo vertical" value={`${n1(o.vfovDeg)}°`} />
-          <Kpi label="Coordenadas" value={<span className="text-xs">{cam.position.lat.toFixed(6)}, {cam.position.lng.toFixed(6)}</span>} />
-        </div>
-        {p.description && <p className="mt-2 text-[11px] text-slate-500">Catálogo: «{p.description}»</p>}
-      </Section>
-
-      {/* Notas y acciones */}
-      <Section title="Notas">
-        <textarea
-          className="input h-20"
-          placeholder="Soporte, caja, observaciones de obra…"
-          value={cam.notes ?? ''}
-          disabled={readOnly}
-          onChange={(e) => up({ notes: e.target.value })}
-        />
-        {!readOnly && (
-          <div className="mt-3 flex gap-2">
-            <button className="btn-ghost" title="Copia con los mismos ajustes (Ctrl+D)" onClick={() => useStore.getState().duplicateCamera(cam.id)}>Duplicar</button>
-            <button className="btn-ghost" onClick={() => updateCamera(cam.id, { locked: !cam.locked })}>{cam.locked ? 'Desbloquear' : 'Bloquear'}</button>
-            <button className="btn-ghost text-red-600" onClick={() => removeCamera(cam.id)}>Eliminar</button>
-          </div>
-        )}
-      </Section>
+      {current === 'canales' && project && <ChannelsSection cs={cs} floor={floor} project={project} readOnly={readOnly} />}
     </div>
   );
 }
@@ -438,7 +491,7 @@ function GenericEditor({ g, readOnly, onChange }: { g: GenericSpec; readOnly: bo
       {row(vari ? 'Focal mínima (mm)' : 'Focal (mm)', <NumField value={g.lensMinMm} min={0.8} max={300} disabled={readOnly} onChange={(v) => v && set({ lensMinMm: v, lensMaxMm: vari ? Math.max(g.lensMaxMm, v + 0.1) : v })} />)}
       {vari && row('Focal máxima (mm)', <NumField value={g.lensMaxMm} min={g.lensMinMm + 0.1} max={500} disabled={readOnly} onChange={(v) => v && set({ lensMaxMm: v })} />)}
       <details className="mt-2 text-sm">
-        <summary className="cursor-pointer text-xs font-semibold text-blue-700">Datos de ficha (opcional: mandan sobre el cálculo)</summary>
+        <summary className="cursor-pointer text-xs font-semibold text-vt-red">Datos de ficha (opcional: mandan sobre el cálculo)</summary>
         {row('Ángulo horizontal a focal mín. (°)', <NumField value={g.hfovMinDeg} min={1} max={360} allowEmpty disabled={readOnly} onChange={(v) => set({ hfovMinDeg: v })} />)}
         {vari && row('Ángulo horizontal a focal máx. (°)', <NumField value={g.hfovMaxDeg} min={0.5} max={360} allowEmpty disabled={readOnly} onChange={(v) => set({ hfovMaxDeg: v })} />)}
         {g.kind === 'visible' && (

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { CameraProduct, Category, Project } from '../../types';
-import { BRANDS, CATALOG, CATEGORY_LABEL, FORM_LABEL, brandOf, refOf } from '../../data/catalog';
+import { BRANDS, CATALOG, FORM_LABEL, brandOf, refOf } from '../../data/catalog';
 import { useStore } from '../../store/store';
 import { CATEGORIES_FOR, TYPE_LABEL } from '../ProjectTypes';
 import { mapRef } from '../../lib/mapRef';
@@ -28,6 +28,21 @@ const CHIPS: { id: Category; label: string }[] = [
 
 const isLpr = (p: CameraProduct) => p.category === 'lpr' || !!p.lpr;
 
+/** Ficha del catálogo: «CÁMARA IP · BULLET», «4 MP (2688×1520) · IR 40 m», «Lente varifocal 2,8–12 mm». */
+const num = (n: number) => String(n).replace('.', ',');
+export const typeLine = (p: CameraProduct) =>
+  `${p.category === 'termica' ? 'Cámara térmica' : p.category === 'ptz' ? 'Cámara PTZ' : p.category === 'lpr' ? 'Cámara LPR' : 'Cámara IP'} · ${FORM_NAME[p.form]}`;
+export const resIrLine = (p: CameraProduct) => {
+  const res = p.category === 'termica' && p.thermal
+    ? `Térmica ${p.thermal.w}×${p.thermal.h} · ${num(p.thermal.pitchUm)} µm`
+    : `${num(p.resolution.mp)} MP (${p.resolution.w}×${p.resolution.h})`;
+  return p.irM ? `${res} · IR ${p.irM} m` : res;
+};
+export const lensLine = (p: CameraProduct) =>
+  p.lens.maxMm > p.lens.minMm
+    ? `Lente ${p.lens.type === 'motorizada' ? 'motorizada' : 'varifocal'} ${num(p.lens.minMm)}–${num(p.lens.maxMm)} mm${p.category === 'ptz' || p.form === 'ptz' ? ` (${Math.round(p.lens.maxMm / p.lens.minMm)}x)` : ''}`
+    : `Lente fija ${num(p.lens.minMm)} mm`;
+
 const lensText = (p: CameraProduct) =>
   p.lens.maxMm > p.lens.minMm ? `${p.lens.minMm}–${p.lens.maxMm} mm` : `${p.lens.minMm} mm`;
 
@@ -44,8 +59,16 @@ export default function CatalogPanel({ project, readOnly }: { project: Project; 
   const [mpF, setMpF] = useState<string>('');
   const [irF, setIrF] = useState<number>(0);
   const [formF, setFormF] = useState<CameraProduct['form'] | ''>('');
-  const nFilters = (cats.length ? 1 : 0) + (lensF !== 'all' ? 1 : 0) + (mpF ? 1 : 0) + (irF ? 1 : 0) + (formF ? 1 : 0);
-  const clearFilters = () => { setCats([]); setLensF('all'); setMpF(''); setIrF(0); setFormF(''); };
+  const [focalF, setFocalF] = useState<number>(0);
+  const isThermalTab = cats.length === 1 && cats[0] === 'termica';
+  const nFilters = (lensF !== 'all' ? 1 : 0) + (mpF ? 1 : 0) + (irF ? 1 : 0) + (formF ? 1 : 0) + (focalF ? 1 : 0);
+  const clearFilters = () => { setLensF('all'); setMpF(''); setIrF(0); setFormF(''); setFocalF(0); };
+  const setTab = (c: Category | null) => { setCats(c ? [c] : []); setMpF(''); setFocalF(0); if (c === 'termica') { setIrF(0); setFormF(''); } };
+  /** Focales de las térmicas del catálogo (para filtrar por lente). */
+  const thermalFocals = useMemo(
+    () => [...new Set(CATALOG.filter((p) => p.category === 'termica').map((p) => p.lens.minMm))].sort((a, b) => a - b),
+    [],
+  );
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [limit, setLimit] = useState<Record<string, number>>({});
   const PAGE = 40;
@@ -61,10 +84,11 @@ export default function CatalogPanel({ project, readOnly }: { project: Project; 
       .filter((p) => !mpF || MP_BUCKETS[mpF](p))
       .filter((p) => !irF || (p.irM ?? 0) >= irF)
       .filter((p) => !formF || p.form === formF)
+      .filter((p) => !focalF || (p.category === 'termica' && focalF >= p.lens.minMm - 0.05 && focalF <= p.lens.maxMm + 0.05))
       .filter((p) => !qq || `${p.id} ${p.manufacturerRef ?? ''} ${p.brand} ${p.family ?? ''} ${p.description ?? ''}`.toLowerCase().includes(qq))
       // En proyectos LPR, primero las que leen matrículas
       .sort((a, b) => (lprFirst ? Number(isLpr(b)) - Number(isLpr(a)) : 0));
-  }, [q, cats, lensF, mpF, irF, formF, allowed, project.type]);
+  }, [q, cats, lensF, mpF, irF, formF, focalF, allowed, project.type]);
 
   const place = (p: CameraProduct) => placeId(p.id);
   const placeId = (id: string) => {
@@ -79,50 +103,63 @@ export default function CatalogPanel({ project, readOnly }: { project: Project; 
 
   return (
     <div className="flex h-full flex-col">
-      <div className="border-b p-4">
+      <div className="border-b border-vt-line px-4 pb-3 pt-4">
         <div className="mb-2 flex items-center justify-between">
-          <span className="section-title">Catálogo CCTV</span>
-          <span className="text-[11px] text-slate-500" title="El tipo de proyecto solo filtra">Tipo: {TYPE_LABEL[project.type]}</span>
+          <span className="font-title text-[17px] font-semibold text-vt-ink">Catálogo</span>
+          <span className="text-[11px] text-[#9a9a9a]" title="El tipo de proyecto solo filtra">Proyecto {TYPE_LABEL[project.type].toLowerCase()}</span>
         </div>
-        <input className="input" placeholder="Referencia Visiotech o modelo" value={q} onChange={(e) => setQ(e.target.value)} />
-        <div className="mt-3 flex flex-wrap gap-1.5">
+        <div className="flex h-10 items-center gap-2 rounded-lg bg-[#f1f1f1] px-3">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#8a8a8a" strokeWidth="2.2"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg>
+          <input className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[#8a8a8a]" placeholder="Referencia o modelo" value={q} onChange={(e) => setQ(e.target.value)} />
+        </div>
+        <div className="tabs mt-3 !gap-4 text-[14px]">
+          <button className={!cats.length ? 'tab-on' : 'tab'} onClick={() => setTab(null)}>Todas</button>
           {CHIPS.filter((c) => allowed.includes(c.id)).map((c) => (
-            <button
-              key={c.id}
-              className={cats.includes(c.id) ? 'chip-on' : 'chip'}
-              onClick={() => setCats(cats.includes(c.id) ? cats.filter((x) => x !== c.id) : [...cats, c.id])}
-            >
-              {c.label}
-            </button>
+            <button key={c.id} className={cats.includes(c.id) ? 'tab-on' : 'tab'} onClick={() => setTab(c.id)}>{c.label}</button>
           ))}
         </div>
-        <div className="mt-2 flex gap-1.5">
-          {(['all', 'fija', 'vari'] as const).map((l) => (
-            <button key={l} className={lensF === l ? 'chip-on' : 'chip'} onClick={() => setLensF(l)}>
-              {l === 'all' ? 'Toda lente' : l === 'fija' ? 'Fija' : 'Varifocal'}
-            </button>
-          ))}
-        </div>
-        <div className="mt-2 grid grid-cols-2 gap-1.5">
-          <select aria-label="Resolución" className="rounded-lg border border-slate-300 px-2 py-1 text-xs" value={mpF} onChange={(e) => setMpF(e.target.value)}>
-            <option value="">Toda resolución</option>
-            {Object.keys(MP_BUCKETS).map((k) => <option key={k} value={k}>{k}</option>)}
-          </select>
-          <select aria-label="Alcance IR" className="rounded-lg border border-slate-300 px-2 py-1 text-xs" value={irF} onChange={(e) => setIrF(Number(e.target.value))}>
-            <option value={0}>Cualquier IR</option>
-            {[20, 30, 40, 50, 60, 80, 100, 150, 200].map((v) => <option key={v} value={v}>IR ≥ {v} m</option>)}
-          </select>
-        </div>
-        <div className="mt-2 flex flex-wrap gap-1">
-          {(['bullet', 'domo', 'turret', 'ptz', 'fisheye'] as const).map((f) => (
-            <button key={f} title={FORM_NAME[f]} className={`${formF === f ? 'chip-on' : 'chip'} flex items-center gap-1 !px-2`} onClick={() => setFormF(formF === f ? '' : f)}>
-              <CameraIcon form={f} size={14} /> {FORM_NAME[f]}
-            </button>
-          ))}
-        </div>
-        <div className="mt-2 flex items-center justify-between text-[11px] text-slate-500">
+        {isThermalTab ? (
+          <div className="mt-2.5 grid grid-cols-2 gap-1.5">
+            <select aria-label="Lente térmica" className="rounded-lg border border-slate-300 px-2 py-1 text-xs" value={focalF} onChange={(e) => setFocalF(Number(e.target.value))}>
+              <option value={0}>Toda lente</option>
+              {thermalFocals.map((f) => <option key={f} value={f}>Lente {String(f).replace('.', ',')} mm</option>)}
+            </select>
+            <select aria-label="Resolución térmica" className="rounded-lg border border-slate-300 px-2 py-1 text-xs" value={mpF} onChange={(e) => setMpF(e.target.value)}>
+              <option value="">Toda resolución</option>
+              {Object.keys(MP_BUCKETS).filter((k) => k.startsWith('Térmica')).map((k) => <option key={k} value={k}>{k.replace('Térmica ', '')} px</option>)}
+            </select>
+          </div>
+        ) : (
+          <>
+            <div className="mt-2.5 flex gap-1.5">
+              {(['all', 'fija', 'vari'] as const).map((l) => (
+                <button key={l} className={lensF === l ? 'chip-on' : 'chip'} onClick={() => setLensF(l)}>
+                  {l === 'all' ? 'Toda lente' : l === 'fija' ? 'Fija' : 'Varifocal'}
+                </button>
+              ))}
+            </div>
+            <div className="mt-2 grid grid-cols-2 gap-1.5">
+              <select aria-label="Resolución" className="rounded-lg border border-slate-300 px-2 py-1 text-xs" value={mpF} onChange={(e) => setMpF(e.target.value)}>
+                <option value="">Toda resolución</option>
+                {Object.keys(MP_BUCKETS).filter((k) => !k.startsWith('Térmica') || !cats.length).map((k) => <option key={k} value={k}>{k}</option>)}
+              </select>
+              <select aria-label="Alcance IR" className="rounded-lg border border-slate-300 px-2 py-1 text-xs" value={irF} onChange={(e) => setIrF(Number(e.target.value))}>
+                <option value={0}>Cualquier IR</option>
+                {[20, 30, 40, 50, 60, 80, 100, 150, 200].map((v) => <option key={v} value={v}>IR ≥ {v} m</option>)}
+              </select>
+            </div>
+            <div className="mt-2 flex flex-wrap gap-1">
+              {(['bullet', 'domo', 'turret', 'ptz', 'fisheye'] as const).map((f) => (
+                <button key={f} title={FORM_NAME[f]} className={`${formF === f ? 'chip-on' : 'chip'} flex items-center gap-1 !px-2`} onClick={() => setFormF(formF === f ? '' : f)}>
+                  <CameraIcon form={f} size={14} /> {FORM_NAME[f]}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+        <div className="mt-2 flex items-center justify-between text-[12px] text-[#8a8a8a]">
           <span>{filtered.length.toLocaleString('es-ES')} cámaras</span>
-          {nFilters > 0 && <button className="font-semibold text-blue-700" onClick={clearFilters}>Quitar filtros ({nFilters})</button>}
+          {nFilters > 0 && <button className="font-semibold text-vt-red" onClick={clearFilters}>Quitar filtros ({nFilters})</button>}
         </div>
       </div>
       <div className="flex-1 overflow-y-auto p-3">
@@ -155,7 +192,7 @@ export default function CatalogPanel({ project, readOnly }: { project: Project; 
             <div key={b.name} className="mb-1">
               <button
                 onClick={() => setOpen({ ...open, [b.name]: !isOpen })}
-                className={`flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left text-sm ${isOpen ? 'bg-blue-50 font-semibold text-blue-800' : 'hover:bg-slate-50'}`}
+                className={`flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left text-sm ${isOpen ? 'bg-vt-soft font-semibold text-vt-red2' : 'hover:bg-slate-50'}`}
               >
                 <span>{isOpen ? '▾' : '▸'} {b.name}{b.pending && <span title="Nombre pendiente de confirmar" className="ml-1 text-amber-600">*</span>}</span>
                 <span className="text-[11px] font-normal text-slate-500">{b.note ? `${b.note} · ` : ''}{items.length}</span>
@@ -168,29 +205,35 @@ export default function CatalogPanel({ project, readOnly }: { project: Project; 
                       key={p.id}
                       draggable={!readOnly}
                       onDragStart={(e) => { e.dataTransfer.setData('text/x-product', p.id); e.dataTransfer.effectAllowed = 'copy'; }}
-                      className={`group flex items-center gap-2 rounded-xl border p-2.5 ${onMap.has(p.id) ? 'border-blue-600 bg-blue-50/40' : 'hover:border-slate-300'} ${readOnly ? '' : 'cursor-grab'}`}
+                      className={`group rounded-md border px-2.5 py-2.5 ${onMap.has(p.id) ? 'border-vt-red bg-vt-soft/40' : 'border-transparent border-b-[#eee] hover:border-slate-300 hover:bg-white'} ${readOnly ? '' : 'cursor-grab'}`}
                     >
-                      <CameraIcon form={p.form} size={22} className="shrink-0 text-slate-500" />
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate text-sm font-semibold" title={p.id}>{refOf(p)}</div>
-                        <div className="truncate text-[11px] font-medium text-slate-600">{p.brand}</div>
-                        <div className="truncate text-xs text-slate-500">{CATEGORY_LABEL[p.category]} · {productSummary(p)}</div>
-                        {p.description && <div className="truncate text-[10px] text-slate-400" title={p.description}>{p.description}</div>}
-                        {!p.active && <span className="text-[10px] font-semibold text-amber-700">No activo en web</span>}
-                        {!!p.specsPending?.length && <span className="text-[10px] font-semibold text-amber-600" title={`Pendiente: ${p.specsPending.join(', ')}`}>Datos estimados</span>}
+                      {/* Referencia completa arriba */}
+                      <div className="flex items-start gap-2">
+                        <div className="min-w-0 flex-1 break-words font-title text-[15px] font-semibold leading-tight text-vt-ink" title={p.description ? `${p.id} · ${p.description}` : p.id}>{refOf(p)}</div>
+                        {!readOnly && (
+                          <button onClick={() => place(p)} title="Colocar en el centro del mapa" className="grid h-7 w-7 shrink-0 place-items-center rounded-md border border-vt-red font-bold text-vt-red hover:bg-vt-soft">+</button>
+                        )}
                       </div>
-                      <div className="flex shrink-0 flex-col items-end gap-0.5">
-                        {p.lpr && <span className="rounded bg-sky-100 px-1.5 text-[10px] font-semibold text-sky-800" title="Según su ficha web lee matrículas">Lee matrículas</span>}
-                        {!!p.channels?.length && <span className="rounded bg-teal-100 px-1.5 text-[10px] font-semibold text-teal-800" title="Graba varios canales">{p.channels.length + 1} CH</span>}
+                      {/* Debajo, lo más relevante */}
+                      <div className="mt-1 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-[#8a8a8a]">
+                        <CameraIcon form={p.form} size={14} className="shrink-0" />
+                        {typeLine(p)}
                       </div>
-                      {onMap.has(p.id) && <span className="rounded bg-blue-100 px-1.5 text-[10px] font-semibold text-blue-800">En mapa</span>}
-                      {!readOnly && (
-                        <button onClick={() => place(p)} title="Colocar en el centro del mapa" className="grid h-7 w-7 place-items-center rounded-lg border text-slate-600 hover:bg-slate-100">+</button>
+                      <div className="mt-0.5 text-[12.5px] text-vt-ink">{resIrLine(p)}</div>
+                      <div className="text-[12.5px] text-vt-ink">{lensLine(p)}</div>
+                      {(p.lpr || !!p.channels?.length || onMap.has(p.id) || !p.active || !!p.specsPending?.length) && (
+                        <div className="mt-1.5 flex flex-wrap gap-1">
+                          {onMap.has(p.id) && <span className="badge bg-vt-soft !text-[10px] text-vt-red2">En mapa</span>}
+                          {!!p.channels?.length && <span className="badge bg-teal-100 !text-[10px] text-teal-800" title="Graba varios canales">{p.channels.length + 1} CH</span>}
+                          {p.lpr && <span className="badge bg-sky-100 !text-[10px] text-sky-800" title="Según su ficha web lee matrículas">Lee matrículas</span>}
+                          {!p.active && <span className="badge bg-amber-100 !text-[10px] text-amber-800">No activo en web</span>}
+                          {!!p.specsPending?.length && <span className="badge bg-amber-50 !text-[10px] text-amber-700" title={`Pendiente: ${p.specsPending.join(', ')}`}>Datos estimados</span>}
+                        </div>
                       )}
                     </div>
                   ))}
                   {items.length > shown.length && (
-                    <button className="w-full rounded-lg py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-50" onClick={() => setLimit({ ...limit, [b.name]: shown.length + PAGE })}>
+                    <button className="w-full rounded-lg py-1.5 text-xs font-semibold text-vt-red hover:bg-vt-soft" onClick={() => setLimit({ ...limit, [b.name]: shown.length + PAGE })}>
                       Mostrar más ({items.length - shown.length})
                     </button>
                   )}
@@ -199,7 +242,6 @@ export default function CatalogPanel({ project, readOnly }: { project: Project; 
             </div>
           );
         })}
-        <div className="mt-2 px-2 text-sm font-semibold text-purple-700" title="Fase 2">▸ Analíticas · Davantis, VCA… <span className="text-[10px] font-normal">(fase 2)</span></div>
       </div>
       <div className="border-t p-3 text-xs text-slate-500">Arrastra al mapa o pulsa <b>+</b> para colocar en el centro. <kbd>Supr</kbd> borra la selección.</div>
     </div>

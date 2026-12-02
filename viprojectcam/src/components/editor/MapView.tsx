@@ -51,8 +51,8 @@ const STYLE: StyleSpecification = {
 };
 
 const EMPTY = { type: 'FeatureCollection', features: [] } as GeoJSON.FeatureCollection;
-const SOURCES = ['ptzRing', 'bands', 'analytics', 'blind', 'shadows', 'outlines', 'clipped', 'analyticsEdge', 'ir', 'walls', 'rulers', 'rulerEnds', 'targets', 'draft'] as const;
-export const SCENE_SOURCES = ['ptzRing', 'bands', 'analytics', 'blind', 'shadows', 'outlines', 'clipped', 'analyticsEdge', 'ir', 'walls', 'rulers', 'rulerEnds', 'targets'] as const;
+const SOURCES = ['ptzRing', 'chFill', 'chEdge', 'bands', 'analytics', 'blind', 'shadows', 'outlines', 'clipped', 'analyticsEdge', 'ir', 'walls', 'rulers', 'rulerEnds', 'targets', 'draft'] as const;
+export const SCENE_SOURCES = ['ptzRing', 'chFill', 'chEdge', 'bands', 'analytics', 'blind', 'shadows', 'outlines', 'clipped', 'analyticsEdge', 'ir', 'walls', 'rulers', 'rulerEnds', 'targets'] as const;
 
 function hatch(color: string, bg: string | null, size = 8, lw = 2) {
   const c = document.createElement('canvas');
@@ -75,6 +75,7 @@ function addVectorLayers(map: MlMap) {
   for (const s of SOURCES) map.addSource(s, { type: 'geojson', data: EMPTY });
   map.addLayer({ id: 'ptzRing', type: 'fill', source: 'ptzRing', paint: { 'fill-color': '#0f766e', 'fill-opacity': ['*', 0.08, ['get', 'opacity']] } });
   map.addLayer({ id: 'ptzRingEdge', type: 'line', source: 'ptzRing', paint: { 'line-color': '#0f766e', 'line-width': 1.5, 'line-dasharray': [4, 3], 'line-opacity': ['get', 'opacity'] } });
+  map.addLayer({ id: 'chFill', type: 'fill', source: 'chFill', paint: { 'fill-color': '#0f766e', 'fill-opacity': ['*', 0.1, ['get', 'opacity']] } });
   map.addLayer({ id: 'bands', type: 'fill', source: 'bands', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': ['get', 'opacity'] } });
   map.addLayer({ id: 'analytics', type: 'fill', source: 'analytics', paint: { 'fill-color': '#7c3aed', 'fill-opacity': ['get', 'opacity'] } });
   map.addLayer({ id: 'blind', type: 'fill', source: 'blind', paint: { 'fill-pattern': 'hatch-gray', 'fill-opacity': ['get', 'opacity'] } });
@@ -87,6 +88,7 @@ function addVectorLayers(map: MlMap) {
       'line-opacity': ['*', 0.7, ['get', 'opacity']],
     },
   });
+  map.addLayer({ id: 'chEdge', type: 'line', source: 'chEdge', paint: { 'line-color': '#0f766e', 'line-width': 2.5, 'line-dasharray': [3, 2], 'line-opacity': ['get', 'opacity'] } });
   map.addLayer({ id: 'clipped', type: 'line', source: 'clipped', paint: { 'line-color': '#475569', 'line-width': 1.5, 'line-dasharray': [3, 3], 'line-opacity': ['get', 'opacity'] } });
   map.addLayer({ id: 'analyticsEdge', type: 'line', source: 'analyticsEdge', paint: { 'line-color': '#6d28d9', 'line-width': 3, 'line-opacity': ['get', 'opacity'] } });
   map.addLayer({ id: 'ir', type: 'line', source: 'ir', paint: { 'line-color': '#dc2626', 'line-width': 2, 'line-dasharray': [2, 2], 'line-opacity': ['get', 'opacity'] } });
@@ -309,7 +311,7 @@ export default function MapView({ project, floor, readOnly }: { project: Project
       if (t !== 'select' || ro || sel?.kind !== 'camera') return null;
       const cam = f.devices.find((d) => d.id === sel.id);
       if (!cam || cam.locked || cam.parentId) return null;
-      const hits = map.queryRenderedFeatures(e.point, { layers: ['bands', 'analytics', 'blind', 'outlines'] }).filter((x) => x.properties?.cam === cam.id);
+      const hits = map.queryRenderedFeatures(e.point, { layers: ['bands', 'analytics', 'blind', 'outlines', 'chFill', 'chEdge'] }).filter((x) => x.properties?.cam === cam.id);
       if (!hits.length) return null;
       // Canal extra con orientación propia (tándem, domo doble): se gira ese canal
       const own = hits.find((x) => x.properties?.ch == null);
@@ -578,11 +580,9 @@ export default function MapView({ project, floor, readOnly }: { project: Project
     <div className="relative h-full w-full" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
       <div ref={containerRef} className="absolute inset-0" />
       <AddressSearch project={project} readOnly={readOnly} />
-      <div className="pointer-events-none absolute right-14 top-3 z-10 rounded-full bg-white px-4 py-1.5 text-sm shadow">
-        <b>{floor.devices.length} cámaras</b> · {floor.walls.length} muros · Coordenadas {centerInfo.lat.toFixed(4)}, {centerInfo.lng.toFixed(4)}
-      </div>
+      <BaseSwitch project={project} readOnly={readOnly} />
       {tool !== 'select' && tool !== 'calibrar' && (
-        <div className="absolute left-1/2 top-14 z-10 -translate-x-1/2 rounded-lg bg-navy px-3 py-1.5 text-xs text-white shadow">
+        <div className="absolute left-1/2 top-16 z-10 -translate-x-1/2 rounded-md bg-vt-ink px-3 py-1.5 text-xs text-white shadow">
           {TOOL_HINT[tool]} · <kbd>Esc</kbd> para salir
         </div>
       )}
@@ -609,7 +609,13 @@ export default function MapView({ project, floor, readOnly }: { project: Project
           }}
         />
       )}
-      <Legend />
+      <Legend
+        summary={(() => {
+          const ch = floor.devices.reduce((n, d) => n + 1 + (productFor(d)?.channels?.length ?? 0), 0);
+          return `${floor.devices.length} cámara${floor.devices.length === 1 ? '' : 's'} · ${ch} canal${ch === 1 ? '' : 'es'}${floor.walls.length ? ` · ${floor.walls.length} muros` : ''}`;
+        })()}
+        coords={`${centerInfo.lat.toFixed(5)}, ${centerInfo.lng.toFixed(5)}`}
+      />
     </div>
   );
 }
@@ -723,7 +729,7 @@ function AddressSearch({ project, readOnly }: { project: Project; readOnly: bool
   };
   return (
     <div className="absolute left-16 top-3 z-10 w-80">
-      <div className="flex rounded-lg bg-white shadow">
+      <div className="flex rounded-md bg-white shadow">
         <input
           className="flex-1 rounded-l-lg px-3 py-2 text-sm outline-none"
           placeholder="Dirección o coordenadas (lat, lng)"
@@ -731,7 +737,7 @@ function AddressSearch({ project, readOnly }: { project: Project; readOnly: bool
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && search()}
         />
-        <button className="rounded-r-lg px-3 text-sm font-semibold text-blue-700" onClick={search} disabled={busy}>
+        <button className="rounded-r-md px-3 font-title text-sm font-semibold text-vt-red" onClick={search} disabled={busy}>
           {busy ? '…' : 'Buscar'}
         </button>
       </div>
@@ -791,19 +797,46 @@ function CalibrationCard(p: {
   );
 }
 
-function Legend() {
+const BASES: { id: Project['baseLayer']; label: string }[] = [
+  { id: 'mapa', label: 'Mapa' },
+  { id: 'satelite', label: 'Satélite' },
+  { id: 'plano', label: 'Plano' },
+  { id: 'blanco', label: 'En blanco' },
+];
+
+/** Selector de fondo (mapa, satélite, plano, en blanco), arriba a la derecha. */
+function BaseSwitch({ project, readOnly }: { project: Project; readOnly: boolean }) {
+  return (
+    <div className="absolute right-14 top-3 z-10 flex rounded-md bg-white p-1 font-title text-[14px] font-semibold shadow">
+      {BASES.filter((b) => project.base === 'mapa' || b.id === 'plano' || b.id === 'blanco').map((b) => (
+        <button
+          key={b.id}
+          disabled={readOnly}
+          onClick={() => useStore.getState().updateProject(project.id, { baseLayer: b.id })}
+          className={`rounded px-3 py-1 ${project.baseLayer === b.id ? 'bg-vt-red text-white' : 'text-[#8a8a8a] hover:text-vt-ink'}`}
+        >
+          {b.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Legend({ summary, coords }: { summary: string; coords: string }) {
   const items: [string, string, string?][] = [
     ['Identificación', '#16a34a'], ['Reconocimiento', '#2563eb'], ['Observación', '#eab308'], ['Detección', '#f97316'],
     ['IR', '#dc2626', 'dash'], ['Zona ciega', '#94a3b8'], ['Sombra', '#0f172a'], ['Analítica', '#7c3aed'],
   ];
   return (
-    <div className="pointer-events-none absolute bottom-3 left-3 z-10 flex gap-3 rounded-lg bg-white px-3 py-1.5 text-xs shadow">
+    <div className="pointer-events-none absolute bottom-3 left-3 right-44 z-10 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md bg-white px-4 py-2 text-xs text-vt-ink shadow">
+      <b className="font-title text-[14px]">{summary}</b>
       {items.map(([l, c, k]) => (
         <span key={l} className="flex items-center gap-1">
           {k === 'dash' ? <span className="w-4 border-t-2 border-dashed" style={{ borderColor: c }} /> : <span className="h-2.5 w-2.5 rounded-sm" style={{ background: c }} />}
           {l}
         </span>
       ))}
+      <span className="ml-auto text-[11px] text-[#9a9a9a]">{coords}</span>
     </div>
   );
 }

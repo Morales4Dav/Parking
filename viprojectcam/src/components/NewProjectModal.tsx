@@ -60,11 +60,11 @@ export default function NewProjectModal({ onClose }: { onClose: () => void }) {
 
         <div className="section-title mt-6 mb-2">2 · Sobre qué vas a diseñar</div>
         <div className="grid grid-cols-2 gap-3">
-          <button onClick={() => setBase('mapa')} className={`flex items-center gap-4 rounded-xl border-2 p-4 text-left ${base === 'mapa' ? 'border-blue-600 bg-blue-50/50' : 'border-slate-200'}`}>
+          <button onClick={() => setBase('mapa')} className={`flex items-center gap-4 rounded-xl border-2 p-4 text-left ${base === 'mapa' ? 'border-vt-red bg-vt-soft/50' : 'border-slate-200'}`}>
             <div className="h-12 w-16 rounded bg-[linear-gradient(90deg,#8b9f6b_45%,#555_45%,#555_55%,#8b9f6b_55%)]" />
             <div><b>Mapa con dirección o coordenadas</b><p className="text-sm text-slate-500">Satélite gratuito con escala real. Puedes poner tu plano encima.</p></div>
           </button>
-          <button onClick={() => setBase('plano')} className={`flex items-center gap-4 rounded-xl border-2 p-4 text-left ${base === 'plano' ? 'border-blue-600 bg-blue-50/50' : 'border-slate-200'}`}>
+          <button onClick={() => setBase('plano')} className={`flex items-center gap-4 rounded-xl border-2 p-4 text-left ${base === 'plano' ? 'border-vt-red bg-vt-soft/50' : 'border-slate-200'}`}>
             <div className="h-12 w-16 rounded border-2 border-slate-400 bg-slate-50" />
             <div><b>Solo plano</b><p className="text-sm text-slate-500">PDF o imagen (DWG/DXF en fase 2). Necesitamos una cota real para escalar.</p></div>
           </button>

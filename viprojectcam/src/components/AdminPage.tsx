@@ -4,9 +4,8 @@ import { useStore } from '../store/store';
 import { ROLE_LABEL } from '../data/users';
 import { loadDirectory } from '../sync';
 import type { Team, User } from '../types';
-import Logo from './Logo';
-import UserMenu from './UserMenu';
-import { FeedbackButton, KIND_LABEL, KIND_STYLE, STATUS_LABEL, STATUS_STYLE, type FeedbackItem } from './Feedback';
+import AppHeader from './AppHeader';
+import { KIND_LABEL, KIND_STYLE, STATUS_LABEL, STATUS_STYLE, type FeedbackItem } from './Feedback';
 import { downloadBlob } from '../lib/projectFile';
 
 const fmtDate = (s?: string) => (s ? new Date(s).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' }) : '—');
@@ -14,19 +13,12 @@ const fmtDate = (s?: string) => (s ? new Date(s).toLocaleString('es-ES', { dateS
 function Header({ title, subtitle }: { title: string; subtitle: string }) {
   const setView = useStore((s) => s.setView);
   return (
-    <header className="flex h-14 shrink-0 items-center gap-4 bg-navy px-4 text-white">
-      <button onClick={() => setView('proyectos')}><Logo /></button>
-      <div className="h-8 border-l border-white/20" />
-      <div>
-        <div className="font-semibold">{title}</div>
-        <div className="text-xs text-slate-300">{subtitle}</div>
+    <AppHeader right={<button className="btn-ghost" onClick={() => setView('proyectos')}>Volver a proyectos</button>}>
+      <div className="border-l border-vt-line pl-5">
+        <div className="text-xs text-[#9a9a9a]">Proyectos / {title}</div>
+        <div className="font-title text-[18px] font-semibold text-vt-ink">{subtitle}</div>
       </div>
-      <div className="ml-auto flex items-center gap-2">
-        <button className="btn-dark" onClick={() => setView('proyectos')}>Volver a proyectos</button>
-        <FeedbackButton />
-        <UserMenu />
-      </div>
-    </header>
+    </AppHeader>
   );
 }
 
@@ -73,7 +65,7 @@ export function AdminPage() {
       <div className="border-b bg-white px-8">
         <nav className="mx-auto flex max-w-6xl gap-6 text-sm font-semibold">
           {(['feedback', 'usuarios', 'equipos'] as const).map((t) => (
-            <button key={t} onClick={() => setTab(t)} className={`border-b-2 py-3 ${tab === t ? 'border-blue-700 text-blue-700' : 'border-transparent text-slate-500'}`}>
+            <button key={t} onClick={() => setTab(t)} className={`border-b-2 py-3 ${tab === t ? 'border-vt-red text-vt-red' : 'border-transparent text-slate-500'}`}>
               {t === 'feedback' ? 'Comentarios' : t === 'usuarios' ? 'Usuarios' : 'Equipos'}
             </button>
           ))}
@@ -138,7 +130,7 @@ function FeedbackAdmin() {
               <p className="whitespace-pre-wrap text-sm">{f.text}</p>
               <div className="mt-2 text-xs text-slate-500">
                 {[f.context.projectName && `Proyecto: ${f.context.projectName}`, f.context.camera && `Cámara: ${f.context.camera.label} ${f.context.camera.ref}`, f.context.view && `Pantalla: ${f.context.view}`, f.context.version && `Versión ${f.context.version}`, f.context.screen].filter(Boolean).join(' · ')}
-                {f.hasScreenshot && <> · <a className="font-semibold text-blue-700" href={`/api/feedback/${f.id}/screenshot`} target="_blank" rel="noreferrer">Ver captura</a></>}
+                {f.hasScreenshot && <> · <a className="font-semibold text-vt-red" href={`/api/feedback/${f.id}/screenshot`} target="_blank" rel="noreferrer">Ver captura</a></>}
               </div>
               <input
                 className="input mt-2"
@@ -235,7 +227,7 @@ function UsersAdmin() {
                   </td>
                   <td><input type="checkbox" checked={u.active} disabled={u.id === me?.id} onChange={(e) => patch(u.id, { active: e.target.checked })} /></td>
                   <td className="text-xs text-slate-500">{fmtDate(u.lastLoginAt)}</td>
-                  <td className="pr-3 text-right"><button className="text-xs font-semibold text-blue-700" onClick={() => reset(u)}>Restablecer contraseña</button></td>
+                  <td className="pr-3 text-right"><button className="text-xs font-semibold text-vt-red" onClick={() => reset(u)}>Restablecer contraseña</button></td>
                 </tr>
               ))}
             </tbody>

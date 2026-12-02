@@ -15,9 +15,9 @@ export const SourceBadge = ({ s }: { s: Source }) => (
 );
 
 export const Section = ({ title, right, children }: { title: string; right?: ReactNode; children: ReactNode }) => (
-  <section className="border-b px-5 py-4">
-    <div className="mb-3 flex items-center justify-between">
-      <h3 className="text-sm font-bold">{title}</h3>
+  <section className="card mx-3 mt-3 px-4 py-4">
+    <div className="mb-3 flex items-center justify-between gap-2">
+      <h3 className="font-title text-[16px] font-semibold text-vt-ink">{title}</h3>
       {right}
     </div>
     {children}
@@ -85,7 +85,7 @@ export function Slider(p: {
       </div>
       <input
         type="range"
-        className="w-full accent-blue-700"
+        className="w-full accent-[#ca181a]"
         min={p.min}
         max={p.max}
         step={p.step}

@@ -3,29 +3,37 @@
 @tailwind utilities;
 
 html, body, #root { height: 100%; }
-body { @apply bg-slate-100 text-slate-900 antialiased; font-family: Inter, system-ui, sans-serif; }
+body { @apply bg-vt-bg text-[#333] antialiased; font-family: Arial, Helvetica, sans-serif; }
+h1, h2, h3 { font-family: 'Titillium Web', Arial, sans-serif; }
 
 @layer components {
   .btn { @apply inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition disabled:opacity-40 disabled:cursor-not-allowed; }
-  .btn-primary { @apply btn bg-blue-700 text-white hover:bg-blue-800; }
-  .btn-ghost { @apply btn border border-slate-300 bg-white text-slate-800 hover:bg-slate-50; }
+  .btn-primary { @apply btn bg-vt-red font-title text-[15px] text-white hover:bg-vt-red2; }
+  .btn-ghost { @apply btn border border-slate-300 bg-white font-title text-[15px] text-vt-ink hover:bg-slate-50; }
+  .btn-outline { @apply btn border border-vt-red bg-white font-title text-[15px] text-vt-red hover:bg-vt-soft; }
   .btn-dark { @apply btn border border-white/20 text-white hover:bg-white/10; }
   .chip { @apply rounded-full border border-slate-300 px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50; }
-  .chip-on { @apply chip border-navy bg-navy text-white hover:bg-navy; }
-  .input { @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100; }
+  .chip-on { @apply chip border-vt-red bg-vt-red text-white hover:bg-vt-red; }
+  .input { @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-vt-red focus:ring-2 focus:ring-red-100; }
   .label { @apply mb-1 block text-xs font-semibold text-slate-600; }
   .kpi { @apply rounded-lg bg-slate-50 px-3 py-2; }
   .kpi > span { @apply block text-[11px] text-slate-500; }
   .kpi > b { @apply block text-sm font-semibold; }
-  .section-title { @apply text-xs font-bold uppercase tracking-wider text-slate-500; }
+  .section-title { @apply text-xs font-bold uppercase tracking-wider text-vt-ink; }
+  .card { @apply rounded-md bg-white shadow-[0_1px_2px_rgba(0,0,0,0.07)]; }
+  .tabs { @apply flex gap-4 border-b border-vt-line font-title text-[15px] font-semibold text-[#8a8a8a]; }
+  .tab { @apply -mb-px border-b-[3px] border-transparent pb-1.5 hover:text-vt-ink; }
+  .tab-on { @apply tab border-vt-red text-vt-red hover:text-vt-red; }
+  .badge { @apply inline-block rounded px-1.5 py-0.5 text-[11px] font-bold; }
+  .link { @apply font-semibold text-vt-red hover:underline; }
 }
 
 /* Marcadores del mapa */
 .cam-num { position: absolute; left: -7px; top: -7px; min-width: 16px; height: 16px; padding: 0 3px; border-radius: 9999px; background: #f97316; color: #0b1633;
-  font: 700 10px/16px Inter, sans-serif; text-align: center; border: 1.5px solid #fff; pointer-events: none; }
-.cam-marker { width: 32px; height: 32px; border-radius: 9999px; background: #0b1633; color: #fff; font: 600 12px Inter, sans-serif;
+  font: 700 10px/16px Arial, sans-serif; text-align: center; border: 1.5px solid #fff; pointer-events: none; }
+.cam-marker { width: 32px; height: 32px; border-radius: 9999px; background: #0b1633; color: #fff; font: 600 12px Arial, sans-serif;
   display: flex; align-items: center; justify-content: center; border: 3px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.4); cursor: grab; }
-.cam-marker.selected { outline: 3px solid #1d4ed8; outline-offset: 2px; }
+.cam-marker.selected { outline: 3px solid #ca181a; outline-offset: 2px; }
 .cam-marker.termica { background: #7c3aed; }
 .cam-marker.lpr { background: #0369a1; }
 .cam-marker.ptz { background: #0f766e; }
@@ -36,7 +44,7 @@ body { @apply bg-slate-100 text-slate-900 antialiased; font-family: Inter, syste
 .target-marker { width: 30px; height: 30px; border-radius: 9999px; background: #fff; border: 3px solid #1d4ed8; display: flex; align-items: center;
   justify-content: center; cursor: grab; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
 .target-marker.obstructed { border-color: #dc2626; }
-.map-tag { background: #0b1633; color: #fff; font: 600 11px Inter, sans-serif; border-radius: 6px; padding: 2px 6px; white-space: nowrap; pointer-events: none; }
+.map-tag { background: #0b1633; color: #fff; font: 600 11px Arial, sans-serif; border-radius: 6px; padding: 2px 6px; white-space: nowrap; pointer-events: none; }
 .map-tag.light { background: #fff; color: #0b1633; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
-.map-text { background: rgba(255,255,255,.9); color: #0b1633; font: 600 12px Inter, sans-serif; border-radius: 4px; padding: 2px 6px; cursor: pointer; }
+.map-text { background: rgba(255,255,255,.9); color: #0b1633; font: 600 12px Arial, sans-serif; border-radius: 4px; padding: 2px 6px; cursor: pointer; }
 .maplibregl-ctrl-attrib { font-size: 10px; }

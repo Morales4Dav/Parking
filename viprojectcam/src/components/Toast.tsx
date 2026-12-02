@@ -11,7 +11,7 @@ export default function Toast() {
   }, [toast, show]);
   if (!toast) return null;
   return (
-    <div className="fixed bottom-6 left-1/2 z-[100] -translate-x-1/2 rounded-lg bg-navy px-4 py-3 text-sm text-white shadow-xl">
+    <div className="fixed bottom-6 left-1/2 z-[100] -translate-x-1/2 rounded-lg bg-vt-ink px-4 py-3 text-sm text-white shadow-xl">
       {toast}
     </div>
   );

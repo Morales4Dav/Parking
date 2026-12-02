@@ -45,7 +45,10 @@ export function FeedbackButton({ dark = true }: { dark?: boolean }) {
   if (!SERVER_MODE) return null;
   return (
     <>
-      <button className={dark ? 'btn-dark' : 'btn-ghost'} onClick={() => setOpen(true)} title="Cuéntanos un error o una mejora">Feedback</button>
+      <button className={dark ? 'btn-dark' : 'flex items-center gap-1.5 font-title text-[15px] text-vt-ink hover:text-vt-red'} onClick={() => setOpen(true)} title="Cuéntanos un error o una mejora">
+        {!dark && <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M4 5h16v11H9l-5 4z" /></svg>}
+        Sugerencias
+      </button>
       {open && <FeedbackModal onClose={() => setOpen(false)} />}
     </>
   );
@@ -81,7 +84,7 @@ function FeedbackModal({ onClose }: { onClose: () => void }) {
         <p className="mb-3 text-sm text-slate-500">Errores, cálculos raros, mejoras o datos de producto que falten. Lo leemos todo.</p>
         <div className="mb-3 grid grid-cols-3 gap-2">
           {KINDS.map((k) => (
-            <button key={k.id} onClick={() => setKind(k.id)} className={`rounded-xl border-2 p-2 text-left ${kind === k.id ? 'border-blue-600 bg-blue-50' : 'border-slate-200'}`}>
+            <button key={k.id} onClick={() => setKind(k.id)} className={`rounded-xl border-2 p-2 text-left ${kind === k.id ? 'border-vt-red bg-vt-soft' : 'border-slate-200'}`}>
               <b className="block text-sm">{k.label}</b>
               <span className="text-[11px] text-slate-500">{k.hint}</span>
             </button>

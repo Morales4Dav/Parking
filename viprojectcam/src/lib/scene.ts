@@ -226,18 +226,29 @@ export function buildScene(floor: Floor, o: SceneOptions) {
   const analyticsEdge: Feature[] = [];
   const states: CameraState[] = [];
   const channels: CameraState[] = [];
+  const chFill: Feature[] = [];
+  const chEdge: Feature[] = [];
 
   const drawCone = (st: CameraState, dim: number, highlighted: boolean, extra: Record<string, unknown>) => {
     const { cam, optics: op } = st;
     const props = { cam: extra.owner ?? cam.id, ...extra };
-    const opacity = (highlighted ? 0.42 : 0.3) * dim * (extra.ch != null ? 0.75 : 1);
+    const opacity = (highlighted ? 0.42 : 0.3) * dim;
+    // Canal extra (visible de una bi-espectro, panorámica de un tándem…): sin bandas DORI, para no
+    // confundirlo con el canal principal. Relleno suave y contorno discontinuo verde.
+    if (extra.ch != null) {
+      const lo = o.ciega ? op.blindM : 0;
+      if (st.shownM - lo > 0.05) chFill.push(poly(coneRing(cam.position, lo, st.shownM, cam.bearingDeg, op.hfovDeg), { ...props, opacity: dim }));
+      chEdge.push(line(coneRing(cam.position, 0, st.shownM, cam.bearingDeg, op.hfovDeg), { ...props, opacity: dim }));
+      return;
+    }
     const reach = st.shownM;
     const b = cam.bearingDeg;
     const h = op.hfovDeg;
 
     // PTZ: círculo de 360° con el alcance del IR (o, sin dato, la detección a zoom máximo) y el haz con el zoom actual
     if ((st.product.category === 'ptz' || st.product.form === 'ptz') && extra.ch == null) {
-      const ringM = st.product.irM ?? op.dori.D;
+      // Si se ha acortado el haz con el tirador, el círculo se reduce con él
+      const ringM = cam.displayRange ? st.shownM : st.product.irM ?? op.dori.D;
       ptzRing.push(poly(sectorRing(cam.position, 0, ringM, 0, 360, 96), { ...props, opacity: dim, radius: ringM }));
     }
 
@@ -355,6 +366,8 @@ export function buildScene(floor: Floor, o: SceneOptions) {
   return {
     states,
     channels,
+    chFill: fc(chFill),
+    chEdge: fc(chEdge),
     bands: fc(bands),
     blind: fc(blind),
     outlines: fc(outlines),

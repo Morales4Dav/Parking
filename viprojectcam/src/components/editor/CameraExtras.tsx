@@ -130,7 +130,7 @@ export function BlindCoverSection({ cs, floor, project, readOnly }: { cs: Camera
             Va en el mismo poste y con la misma orientación; se mueve con la principal. Girarla 90° (modo pasillo) pone el lado largo del sensor en vertical: {n1(ccs.optics.vfovDeg)}° de alto en lugar de {n1(ccs.optics.hfovDeg)}°, para ver casi desde la vertical del poste hasta lejos. Sale en el presupuesto como una cámara más{ccs.analytics ? ' y cuenta como canal de analítica' : ''}.
           </p>
           {!readOnly && (
-            <button className="text-xs font-semibold text-blue-700" onClick={() => useStore.getState().select({ kind: 'camera', id: child!.id })}>Ver la cámara del ángulo ciego</button>
+            <button className="text-xs font-semibold text-vt-red" onClick={() => useStore.getState().select({ kind: 'camera', id: child!.id })}>Ver la cámara del ángulo ciego</button>
           )}
         </div>
       )}

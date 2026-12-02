@@ -73,7 +73,7 @@ function OverlayPanel({ overlayId, floor, project, readOnly }: { overlayId: stri
   const ro = readOnly || o.locked;
   return (
     <div>
-      <Section title="Plano" right={<button className="text-xs text-blue-700" onClick={() => select(null)}>Cerrar</button>}>
+      <Section title="Plano" right={<button className="text-xs text-vt-red" onClick={() => select(null)}>Cerrar</button>}>
         <div className="text-sm font-semibold">{o.fileName}</div>
         <div className="text-xs text-slate-500">{o.imageW} × {o.imageH} px · {o.calibration ? `calibrado con cota de ${o.calibration.realMeters} m` : 'pendiente de calibrar'}</div>
         <div className="mt-1 text-xs text-slate-500">Escala: {(o.metersPerPixel * 1000).toFixed(1)} mm/px · ancho {fmtM(o.imageW * o.metersPerPixel)}</div>
@@ -169,7 +169,7 @@ function ProjectPanel({ project, floor, readOnly }: { project: Project; floor: F
         title={`Cámaras (${floor.devices.length})`}
         right={!readOnly ? (
           <>
-            <button className="text-xs font-semibold text-blue-700" onClick={() => xlsRef.current?.click()} title="Excel con columnas Producto | Cantidad">Importar Excel</button>
+            <button className="text-xs font-semibold text-vt-red" onClick={() => xlsRef.current?.click()} title="Excel con columnas Producto | Cantidad">Importar Excel</button>
             <input ref={xlsRef} type="file" hidden accept=".xlsx,.xls,.csv" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) importCams(f); }} />
           </>
         ) : undefined}
@@ -190,7 +190,7 @@ function ProjectPanel({ project, floor, readOnly }: { project: Project; floor: F
                   select({ kind: 'camera', id: d.id });
                   mapRef.current?.easeTo({ center: [d.position.lng, d.position.lat] });
                 }}>
-                  <span className="rounded bg-navy px-1.5 text-xs font-bold text-white">{d.label}</span>
+                  <span className="rounded bg-vt-ink px-1.5 text-xs font-bold text-white">{d.label}</span>
                   <span className="truncate">{p ? refOf(p) : d.productId}<span className="ml-1 text-xs text-slate-500">{p?.brand}</span></span>
                   {d.parentId && <span className="ml-auto shrink-0 rounded bg-emerald-100 px-1 text-[10px] font-semibold text-emerald-800" title="Cierra el ángulo ciego de la térmica principal">ángulo ciego</span>}
                   {!!p?.channels?.length && <span className="ml-auto shrink-0 rounded bg-teal-100 px-1 text-[10px] font-semibold text-teal-800">{p.channels.length + 1} CH</span>}
@@ -205,7 +205,7 @@ function ProjectPanel({ project, floor, readOnly }: { project: Project; floor: F
         <ul className="mb-2 space-y-1">
           {floor.overlays.map((o) => (
             <li key={o.id}>
-              <button className="flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left text-sm hover:border-blue-600" onClick={() => select({ kind: 'overlay', id: o.id })}>
+              <button className="flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left text-sm hover:border-vt-red" onClick={() => select({ kind: 'overlay', id: o.id })}>
                 <span className="truncate">{o.fileName}</span>
                 <span className={`rounded px-1.5 text-[10px] font-bold ${o.calibration ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>{o.calibration ? 'OK' : 'ESCALA'}</span>
               </button>
@@ -214,7 +214,7 @@ function ProjectPanel({ project, floor, readOnly }: { project: Project; floor: F
         </ul>
         {!readOnly && (
           <>
-            <button className="w-full rounded-xl border-2 border-dashed p-4 text-center text-sm hover:border-blue-600" disabled={busy} onClick={() => fileRef.current?.click()}>
+            <button className="w-full rounded-xl border-2 border-dashed p-4 text-center text-sm hover:border-vt-red" disabled={busy} onClick={() => fileRef.current?.click()}>
               <b>{busy ? 'Procesando…' : 'Añadir plano'}</b>
               <div className="text-xs text-slate-500">PDF, PNG o JPG (DWG/DXF en fase 2)</div>
             </button>
