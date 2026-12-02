@@ -258,7 +258,7 @@ function freezeChannels(cam: PlacedCamera, patch: Partial<PlacedCamera>): Partia
   if (!specs?.some((c) => !c.linked)) return patch;
   const channels = specs.map((c, i) => {
     const cur = cam.channels?.[i] ?? {};
-    return !c.linked && cur.bearingDeg == null ? { ...cur, bearingDeg: cam.bearingDeg } : cur;
+    return !c.linked && cur.bearingDeg == null ? { ...cur, bearingDeg: (cam.bearingDeg + (c.offsetDeg ?? 0)) % 360 } : cur;
   });
   return { ...patch, channels };
 }

@@ -144,6 +144,8 @@ export interface ChannelSpec {
   /** Mira siempre hacia donde el canal 1 (bi-espectro, bullets de dos lentes) o se orienta aparte. */
   linked: boolean;
   ptz?: boolean;
+  /** Orientación inicial respecto al canal 1 (p. ej. las 4 lentes de una PanoVu: 0/90/180/270°). */
+  offsetDeg?: number;
   resolution?: { mp: number; w: number; h: number };
   sensor?: string;
   lens?: { type: 'fija' | 'varifocal' | 'motorizada'; minMm: number; maxMm: number };

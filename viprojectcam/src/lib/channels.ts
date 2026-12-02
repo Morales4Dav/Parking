@@ -65,7 +65,7 @@ export function channelCamera(cam: PlacedCamera, p: CameraProduct, i: number, ma
     productId: `${p.id}#${i + 2}`,
     position: cam.position,
     heightM: cam.heightM,
-    bearingDeg: linked ? cam.bearingDeg : s.bearingDeg ?? cam.bearingDeg,
+    bearingDeg: linked ? cam.bearingDeg : s.bearingDeg ?? (cam.bearingDeg + (ch.offsetDeg ?? 0)) % 360,
     // Si va unida al canal 1 (mismo cuerpo), tiene su misma inclinación
     tiltAuto: linked ? false : s.tiltAuto,
     tiltDeg: linked ? mainTiltDeg : s.tiltDeg,

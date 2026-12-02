@@ -208,6 +208,37 @@ def channel_for(ref: str, p: dict, specs: dict) -> dict | list | None:
     return {"kind": "segunda", "linked": True, "copy": True}
 
 
+# Revisadas a mano con su ficha web (formatos que el lector automático no entiende bien).
+PAN = lambda f, h, v=None, res=(2688, 1520), dori=None, off=0, sensor='1/1.8"': {
+    "kind": "panoramica", "linked": False, "lens": {"type": "fija", "minMm": f, "maxMm": f},
+    "hfovDeg": {"atMin": h}, **({"vfovDeg": {"atMin": v}} if v else {}),
+    "resolution": {"mp": round(res[0] * res[1] / 1e6, 1), "w": res[0], "h": res[1]}, "sensor": sensor,
+    **({"dori": {"atMin": dict(zip("DORI", dori))}} if dori else {}), **({"offsetDeg": off} if off else {}),
+}
+VIS = lambda a, b, res, sensor='1/2.8"': {
+    "kind": "visible", "linked": True, "ptz": b > a, "lens": {"type": "motorizada" if b > a else "fija", "minMm": a, "maxMm": b},
+    "resolution": {"mp": round(res[0] * res[1] / 1e6, 1), "w": res[0], "h": res[1]}, "sensor": sensor,
+}
+PTZ_UV42 = {"lens": {"type": "motorizada", "minMm": 6.0, "maxMm": 252.0}, "hfovDeg": {"atMin": 59.47, "atMax": 2.2},
+            "vfovDeg": {"atMin": 35.62, "atMax": 1.24}, "resolution": {"mp": 4.0, "w": 2688, "h": 1520}, "sensor": '1/1.8"'}
+CURATED: dict[str, dict] = {
+    # PanoVu: 4 lentes panorámicas de 2,8 mm (cada una se orienta aparte) + PTZ 6–216 mm
+    "DS-2DP7D436IXG1-LEFY/416(F0)": {
+        "main": {"lens": {"type": "motorizada", "minMm": 6.0, "maxMm": 216.0}, "hfovDeg": {"atMin": 59.0, "atMax": 2.0},
+                 "vfovDeg": {"atMin": 34.2, "atMax": 1.1}, "resolution": {"mp": 4.0, "w": 2688, "h": 1520}, "sensor": '1/1.8"'},
+        "channels": [PAN(2.8, 106.3, 56.2, dori=(38.6, 15.3, 7.7, 3.9), off=o) for o in (0, 90, 180, 270)],
+    },
+    # Uniview: panorámica de 360° (imagen única de 32 MP) + PTZ 6–252 mm
+    "UV-IPC98344ER-GX42-E8-W-VH3": {"main": PTZ_UV42, "channels": [PAN(2.0, 360, 110, (11520, 2700), (31, 12.4, 6.2, 3.1))]},
+    # Uniview: panorámica de 200° (6 MP) + PTZ 6–252 mm
+    "UV-IPC98246EFW-X42-W-VH1": {"main": PTZ_UV42, "channels": [PAN(2.2, 200, 78, (3680, 1656), (34.1, 13.7, 6.8, 3.4))]},
+    # ThermTec PTZ térmicas: el canal visible es un zoom en la misma cabeza
+    "THERMTEC-QS650": {"channels": [VIS(5.5, 180, (1920, 1080))]},
+    "THERMTEC-Y650": {"channels": [VIS(6.5, 240, (1920, 1080))]},
+    "THERMTEC-YS625": {"channels": [VIS(16, 16, (2560, 1440))]},
+}
+
+
 def main(specs_path: str, catalog_path: str):
     specs = json.loads(Path(specs_path).read_text(encoding="utf-8"))
     cat = json.loads(Path(catalog_path).read_text(encoding="utf-8"))
@@ -240,6 +271,16 @@ def main(specs_path: str, catalog_path: str):
                 ch.setdefault("irM", p["irM"])
             p["channels"] = [ch]
             n_ch += 1
+        cur = CURATED.get(p["id"])
+        if cur:
+            p.update(cur.get("main", {}))
+            if "main" in cur:
+                p.setdefault("sources", {}).update({"lens": "ficha", "hfov": "ficha"})
+                p["specsPending"] = [x for x in p.get("specsPending", []) if x not in ("ángulo", "lente")]
+            if "channels" in cur:
+                if not p.get("channels"):
+                    n_ch += 1
+                p["channels"] = json.loads(json.dumps(cur["channels"]))
     Path(catalog_path).write_text(json.dumps(cat, ensure_ascii=False, indent=0) + "\n", encoding="utf-8")
     print(json.dumps({"lpr_web": n_lpr, "dos_canales": n_ch}))
 
