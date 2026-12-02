@@ -230,6 +230,7 @@ export default function MapView({ project, floor, readOnly }: { project: Project
 
   /* --- escena --- */
   const selectedId = selection?.id ?? null;
+  const selectedCh = selection?.kind === 'camera' ? selection.ch ?? null : null;
   // Relieve: se descargan las teselas alrededor de cada cámara y se recalcula al llegar
   const [terrainV, setTerrainV] = useState(terrainVersion());
   useEffect(() => onTerrain(() => setTerrainV(terrainVersion())), []);
@@ -242,9 +243,9 @@ export default function MapView({ project, floor, readOnly }: { project: Project
     }
   }, [floor.devices, project.base, project.terrain]);
   const scene = useMemo(
-    () => buildScene(floor, { dori: layers.dori, ir: layers.ir, ciega: layers.ciega, sombras: layers.sombras, analitica: layers.analitica, selectedId, project }),
+    () => buildScene(floor, { dori: layers.dori, ir: layers.ir, ciega: layers.ciega, sombras: layers.sombras, analitica: layers.analitica, selectedId, selectedCh, project }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [floor, layers, selectedId, project.analytics, project.terrain, project.base, terrainV],
+    [floor, layers, selectedId, selectedCh, project.analytics, project.terrain, project.base, terrainV],
   );
   useEffect(() => {
     if (!map) return;
@@ -319,8 +320,9 @@ export default function MapView({ project, floor, readOnly }: { project: Project
       const hits = map.queryRenderedFeatures(e.point, { layers: ['bands', 'analytics', 'blind', 'outlines', 'chFill', 'chEdge'] }).filter((x) => x.properties?.cam === cam.id);
       if (!hits.length) return null;
       // Canal extra con orientación propia (tándem, domo doble): se gira ese canal
-      const own = hits.find((x) => x.properties?.ch == null);
-      const ch = own ? null : (hits[0].properties!.ch as number);
+      const want = sel.ch ?? null;
+      const pick = hits.find((x) => (x.properties?.ch ?? null) === want) ?? hits.find((x) => x.properties?.ch == null) ?? hits[0];
+      const ch = (pick.properties?.ch ?? null) as number | null;
       const linked = ch == null || productFor(cam)?.channels?.[ch]?.linked !== false;
       return { cam, ch: linked ? null : ch };
     };
@@ -376,11 +378,17 @@ export default function MapView({ project, floor, readOnly }: { project: Project
         if (w) return s.select({ kind: 'wall', id: w.properties!.id as string });
         const r = map.queryRenderedFeatures(box, { layers: ['rulers-hit'] })[0];
         if (r) return s.select({ kind: 'markup', id: r.properties!.id as string });
-        const b = map.queryRenderedFeatures(e.point, { layers: ['bands', 'analytics', 'outlines'] })[0];
+        const hitsC = map.queryRenderedFeatures(e.point, { layers: ['bands', 'analytics', 'outlines', 'chFill'] });
+        // Si hay varias lentes bajo el clic, se prefiere la principal salvo que ya estuviera seleccionada
+        const cur = s.selection?.kind === 'camera' ? s.selection : null;
+        const b = hitsC.find((x) => cur && x.properties?.cam === cur.id && (x.properties?.ch ?? null) !== (cur.ch ?? null)) ?? hitsC[0];
         if (b) {
           const id = b.properties!.cam as string;
           const d = f.devices.find((x) => x.id === id);
-          return s.select({ kind: 'camera', id: d?.parentId && s.selection?.id !== d.parentId ? d.parentId : id });
+          if (d?.parentId && s.selection?.id !== d.parentId) return s.select({ kind: 'camera', id: d.parentId });
+          const ch = b.properties?.ch as number | undefined;
+          const own = ch != null && productFor(d ?? { productId: '' })?.channels?.[ch]?.linked === false;
+          return s.select({ kind: 'camera', id, ...(own ? { ch } : {}) });
         }
         return s.select(null);
       }
@@ -501,7 +509,11 @@ export default function MapView({ project, floor, readOnly }: { project: Project
   /* --- marcadores --- */
   const specs: MarkerSpec[] = [];
   const editable = !readOnly;
-  for (const cs of scene.states) if (!cs.cam.parentId) specs.push(...cameraMarkers(cs, selectedId === cs.cam.id, editable, tool));
+  for (const cs of scene.states) {
+    if (cs.cam.parentId) continue;
+    const chState = selectedId === cs.cam.id && selectedCh != null ? scene.channels.find((c) => c.cam.id === `${cs.cam.id}#${selectedCh + 2}`) : undefined;
+    specs.push(...cameraMarkers(cs, selectedId === cs.cam.id, editable, tool, chState ? { st: chState, index: selectedCh! } : undefined));
+  }
   for (const m of floor.markups) {
     if (m.kind === 'regla' && m.points.length === 2) {
       const mid = { lat: (m.points[0].lat + m.points[1].lat) / 2, lng: (m.points[0].lng + m.points[1].lng) / 2 };
@@ -660,19 +672,28 @@ const TOOL_HINT: Record<Tool, string> = {
 };
 
 /* --- marcadores de una cámara --- */
-function cameraMarkers(cs: CameraState, selected: boolean, editable: boolean, tool: Tool): MarkerSpec[] {
+function cameraMarkers(main: CameraState, selected: boolean, editable: boolean, tool: Tool, lens?: { st: CameraState; index: number }): MarkerSpec[] {
   const st = useStore.getState();
+  const { cam: mainCam, product: mainProduct } = main;
+  // Los tiradores (alcance y apertura) van sobre la lente seleccionada; el muñeco, sobre el canal 1
+  const cs = lens?.st ?? main;
   const { cam, product, optics } = cs;
-  const n = cam.label.replace(/\D/g, '');
-  const canMove = editable && !cam.locked && tool === 'select';
+  const apply = (patch: { displayRange?: PlacedCamera['displayRange']; focalMm?: number }) => {
+    if (!lens) return st.updateCamera(mainCam.id, patch);
+    const list = [...(mainCam.channels ?? [])];
+    list[lens.index] = { ...list[lens.index], ...patch };
+    st.updateCamera(mainCam.id, { channels: list });
+  };
+  const n = mainCam.label.replace(/\D/g, '');
+  const canMove = editable && !mainCam.locked && tool === 'select';
   const out: MarkerSpec[] = [
     {
-      key: `cam:${cam.id}`,
-      at: cam.position,
+      key: `cam:${mainCam.id}`,
+      at: mainCam.position,
       draggable: canMove,
-      html: `<div class="cam-marker ${product.category} ${selected ? 'selected' : ''}" title="${FORM_NAME[product.form]}">${cameraIconSvg(product.form, 18, '#fff', 2)}</div><span class="cam-num">${n}</span><div class="cam-label">${esc(cam.label)} · ${esc(refOf(product))}</div>`,
-      onClick: () => st.select({ kind: 'camera', id: cam.id }),
-      onDrag: (p) => st.updateCamera(cam.id, { position: p }),
+      html: `<div class="cam-marker ${mainProduct.category} ${selected ? 'selected' : ''}" title="${FORM_NAME[mainProduct.form]}">${cameraIconSvg(mainProduct.form, 18, '#fff', 2)}</div><span class="cam-num">${n}</span><div class="cam-label">${esc(mainCam.label)} · ${esc(refOf(mainProduct))}${lens ? ` · lente ${lens.index + 2}` : ''}</div>`,
+      onClick: () => st.select({ kind: 'camera', id: mainCam.id }),
+      onDrag: (p) => st.updateCamera(mainCam.id, { position: p }),
     },
   ];
   if (!selected) return out;
@@ -691,12 +712,12 @@ function cameraMarkers(cs: CameraState, selected: boolean, editable: boolean, to
         const along = distM(cam.position, p) * Math.cos((angleDiff(cam.bearingDeg, bearingDeg(cam.position, p)) * Math.PI) / 180);
         const d = Math.max(1, Math.min(max, along));
         const tol = Math.max(1, max * 0.04);
-        if (max - d < tol) return st.updateCamera(cam.id, { displayRange: undefined });
+        if (max - d < tol) return apply({ displayRange: undefined });
         const lvl = (['I', 'R', 'O', 'D'] as const).find((k) => optics.dori[k] < max && Math.abs(optics.dori[k] - d) < tol);
-        st.updateCamera(cam.id, { displayRange: lvl ? { level: lvl } : { m: Math.round(d * 10) / 10 } });
+        apply({ displayRange: lvl ? { level: lvl } : { m: Math.round(d * 10) / 10 } });
       },
-      onDragEnd: () => st.updateCamera(cam.id, {}), // fuerza a recolocar el tirador sobre el eje
-      onDblClick: () => st.updateCamera(cam.id, { displayRange: undefined }),
+      onDragEnd: () => st.updateCamera(mainCam.id, {}), // fuerza a recolocar el tirador sobre el eje
+      onDblClick: () => apply({ displayRange: undefined }),
     });
     const vari = product.lens.maxMm > product.lens.minMm;
     if (vari) {
@@ -711,19 +732,21 @@ function cameraMarkers(cs: CameraState, selected: boolean, editable: boolean, to
             const hMin = hfovAtFocal(product, product.lens.maxMm);
             const hMax = hfovAtFocal(product, product.lens.minMm);
             const hf = Math.min(hMax, Math.max(hMin, half * 2));
-            st.updateCamera(cam.id, { focalMm: Math.round(focalForHfov(product, hf) * 10) / 10 });
+            apply({ focalMm: Math.round(focalForHfov(product, hf) * 10) / 10 });
           },
         });
       }
     }
   }
-  out.push({
-    key: `tg:${cam.id}`,
-    at: cs.targetPos,
-    draggable: editable,
-    html: `<div class="target-marker ${cs.obstructed ? 'obstructed' : ''}">${PERSON_SVG}</div><div class="map-tag" style="position:absolute;left:34px;top:5px">${fmtM(cs.targetDistM)}${cs.obstructed ? ' · Obstruido' : ''}</div>`,
-    onDrag: (p) => st.updateCamera(cam.id, { targetDistanceM: distM(cam.position, p), targetBearingDeg: bearingDeg(cam.position, p) }),
-  });
+  if (!lens) {
+    out.push({
+      key: `tg:${mainCam.id}`,
+      at: main.targetPos,
+      draggable: editable,
+      html: `<div class="target-marker ${main.obstructed ? 'obstructed' : ''}">${PERSON_SVG}</div><div class="map-tag" style="position:absolute;left:34px;top:5px">${fmtM(main.targetDistM)}${main.obstructed ? ' · Obstruido' : ''}</div>`,
+      onDrag: (p) => st.updateCamera(mainCam.id, { targetDistanceM: distM(mainCam.position, p), targetBearingDeg: bearingDeg(mainCam.position, p) }),
+    });
+  }
   return out;
 }
 

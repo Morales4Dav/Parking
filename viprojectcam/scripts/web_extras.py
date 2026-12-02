@@ -28,10 +28,10 @@ _spec.loader.exec_module(fw)  # type: ignore[union-attr]
 LPR = re.compile(r"\bLPR\b|ANPR|matr[íi]cula", re.I)
 LPR_NOT = re.compile(r"b[úu]squeda|AcuSeek|AcuSearch", re.I)
 TWO = re.compile(
-    r"canal 2|tandem|bi-?espectr|bispect|\+\s*\d+ ?MP|2 ?lentes|doble lente|2 sensores|\bdual\b(?![\s-]*(?:light|luz))|(?<![.\d])2\s?x\s?\d+(?:\.\d)?\s?MP|\d Lentes:",
+    r"canal 2|tandem|bi-?espectr|bispect|\+\s*\d+ ?MP|2 ?lentes|doble lente|2 sensores|\bdual\b(?![\s-]*(?:light|luz))|(?<![.\d])2\s?x\s?\d+(?:\.\d)?\s?MP|\d Lentes:|(?<![.\d])2\s*x\s*\d+(?:[.,]\d+)?\s*mm|ocupa 2\s?CH",
     re.I,
 )
-SINGLE = re.compile(r"panovu|empalme|equivale a una [úu]nica|dos lentes en una|people counting", re.I)
+SINGLE = re.compile(r"panovu|empalme|equivale a una [úu]nica (?:imagen|c[áa]mara)|dos lentes en una|lente dual|people counting|\(180\s*[°º]\)", re.I)
 BISPECT = r"sensor (visible|[óo]ptico)|resoluci[óo]n sensor (visible|[óo]ptico)|lente visible|fov - [óo]ptico"
 
 STD_RES = {2: (1920, 1080), 3: (2304, 1296), 4: (2688, 1520), 5: (2880, 1620), 6: (3200, 1800), 8: (3840, 2160)}
@@ -157,16 +157,16 @@ def multi_lens(specs: dict, p: dict) -> list[dict] | None:
 def channel_for(ref: str, p: dict, specs: dict) -> dict | list | None:
     optical = {k: v for k, v in specs.items() if re.search(r"lente|[óo]ptica|sensor|resoluci|fov|[áa]ngulo|campo de visi", k, re.I)}
     txt = p.get("description", "") + " " + " ".join(f"{k}: {v}" for k, v in optical.items())
-    if not TWO.search(txt) or SINGLE.search(txt):
-        return None
     cat, form = p.get("category"), p.get("form")
     desc = p.get("description", "")
+    if cat != "termica" and (not TWO.search(txt) or SINGLE.search(txt)):
+        return None
     if cat == "termica":
         # Bi-espectro: canal visible que mira donde la térmica (en las PTZ térmicas, el zoom visible)
         lens_v = first(specs, r"^lente|^[óo]ptica") or ""
-        if not (first(specs, BISPECT) or re.search(r"\(opt|[óo]ptico\s*:", lens_v, re.I) or re.search(r"bispec|bi-espec|\+ ?\d+ ?MP", desc, re.I)):
+        if not (first(specs, BISPECT) or re.search(r"\((?:opt|vis)|[óo]ptic[oa]\s*:", lens_v, re.I) or re.search(r"bispec|bi-espec|\+ ?\d+ ?MP", desc, re.I)):
             return None
-        ch = build_channel(specs, p, r"opt|[óo]ptic|visible", r"term|t[ée]rmic", "visible", True, form == "ptz")
+        ch = build_channel(specs, p, r"opt|vis|[óo]ptic|visible", r"term|t[ée]rmic", "visible", True, form == "ptz")
         ch.setdefault("resolution", {"mp": 4, "w": 2688, "h": 1520})
         ch["pending"] = [x for x in ch.get("pending", []) if x != "resolución"]
         if not ch["pending"]:
@@ -249,6 +249,8 @@ def MULTI(n, lens, h, v, res, sensor, dori=None, dmax=None, offsets=None, mp=Non
 
 
 CURATED: dict[str, dict] = {
+    # Domo de dos lentes iguales (dos canales que miran juntos)
+    "DS-2CD6D42G2-IS(2.8mm)": {"copy": True},
     # --- Multidireccionales: una lente por canal, cada una se orienta por separado ---
     "DS-2CD6D44G1-IZS(2.8-8mm)": MULTI(4, (2.8, 8), (102.5, 51.4), (54.6, 28.9), (2688, 1520), '1/3"', (62.2, 24.7, 12.4, 6.2), (117.6, 46.7, 23.5, 11.8)),
     "DS-2CD6D44G1H-IZS(2.8-12mm)": MULTI(4, (2.8, 12), (102.4, 31.2), (54.7, 17.6), (2688, 1520), '1/3"', (64, 25.4, 12.8, 6.4), (198, 78.6, 39.6, 19.8)),
@@ -300,6 +302,7 @@ def main(specs_path: str, catalog_path: str):
             s = {}
         p.pop("lpr", None)
         p.pop("channels", None)
+        p.pop("switchLens", None)
         if p.get("category") != "lpr":
             for k, v in s.items():
                 if (LPR.search(k) or LPR.search(v)) and not LPR_NOT.search(k + " " + v[:40]):
@@ -321,6 +324,25 @@ def main(specs_path: str, catalog_path: str):
                 ch.setdefault("irM", p["irM"])
             p["channels"] = [ch]
             n_ch += 1
+        # «Dos lentes en una 2.8/4 mm»: un canal en el que se elige 2,8 o 4 mm
+        lens_txt = next((v for k, v in s.items() if re.match(r"lente|[óo]ptica", k, re.I)), "")
+        m = re.search(r"dos lentes en una\s*(\d+(?:\.\d+)?)\s*/\s*(\d+(?:\.\d+)?)\s*mm", lens_txt, re.I)
+        if m:
+            a, b = float(m.group(1)), float(m.group(2))
+            p["lens"] = {"type": "varifocal", "minMm": a, "maxMm": b}
+            fov = next((v for k, v in s.items() if re.search(r"fov|[áa]ngulo", k, re.I)), "")
+            hm = re.search(r"H:\s*(\d+(?:\.\d+)?)\s*/\s*(\d+(?:\.\d+)?)", fov)
+            vm = re.search(r"V:\s*(\d+(?:\.\d+)?)\s*/\s*(\d+(?:\.\d+)?)", fov)
+            if hm:
+                p["hfovDeg"] = {"atMin": float(hm.group(1)), "atMax": float(hm.group(2))}
+            if vm:
+                p["vfovDeg"] = {"atMin": float(vm.group(1)), "atMax": float(vm.group(2))}
+            dori = next((v for k, v in s.items() if k.upper().startswith("DORI")), "")
+            dm = {k: re.search(rf"(\d+(?:\.\d+)?)\s*/\s*(\d+(?:\.\d+)?)\s*m\s*\({k}\)", dori) for k in "DORI"}
+            if all(dm.values()):
+                p["dori"] = {"atMin": {k: float(v.group(1)) for k, v in dm.items()}, "atMax": {k: float(v.group(2)) for k, v in dm.items()}}
+                p.setdefault("sources", {})["dori"] = "ficha"
+            p["switchLens"] = True
         cur = CURATED.get(p["id"])
         if cur:
             p.update(cur.get("main", {}))
@@ -333,6 +355,14 @@ def main(specs_path: str, catalog_path: str):
                 if not p.get("channels"):
                     n_ch += 1
                 p["channels"] = json.loads(json.dumps(cur["channels"]))
+            if cur.get("copy"):
+                ch = {"kind": "segunda", "linked": True, **{k: p[k] for k in ("lens", "hfovDeg", "resolution", "sensor") if p.get(k)}}
+                for k in ("vfovDeg", "dori", "irM"):
+                    if p.get(k):
+                        ch[k] = p[k]
+                if not p.get("channels"):
+                    n_ch += 1
+                p["channels"] = [ch]
     Path(catalog_path).write_text(json.dumps(cat, ensure_ascii=False, indent=0) + "\n", encoding="utf-8")
     print(json.dumps({"lpr_web": n_lpr, "dos_canales": n_ch}))
 

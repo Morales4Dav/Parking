@@ -11,7 +11,7 @@ import { NumField, Section, Slider } from './ui';
 const n1 = (n: number) => n.toLocaleString('es-ES', { maximumFractionDigits: 1 });
 
 /** Canales extra (cámaras de 2 canales): cada uno con su haz, su DORI y, si va aparte, su orientación. */
-export function ChannelsSection({ cs, floor, project, readOnly }: { cs: CameraState; floor: Floor; project?: Project; readOnly: boolean }) {
+export function ChannelsSection({ cs, floor, project, readOnly, activeCh = null }: { cs: CameraState; floor: Floor; project?: Project; readOnly: boolean; activeCh?: number | null }) {
   const chs = channelStates(cs, floor, project);
   if (!chs.length) return null;
   const cam = cs.cam;
@@ -25,17 +25,28 @@ export function ChannelsSection({ cs, floor, project, readOnly }: { cs: CameraSt
   return (
     <Section title={`${chs.length + 1} canales de vídeo`} right={<span className="rounded bg-teal-100 px-2 py-0.5 text-xs font-bold text-teal-800">{chs.length + 1} CH</span>}>
       <p className="mb-2 text-[11px] text-slate-500">
-        Esta cámara graba {chs.length + 1} canales: ocupa {chs.length + 1} canales en el grabador. El canal 1 es el de arriba; los demás se dibujan en el plano con el borde verde.
+        Esta cámara graba {chs.length + 1} canales: ocupa {chs.length + 1} canales en el grabador. El canal 1 es la lente principal (la de arriba).
+        Haz clic en el haz de una lente en el mapa (o en su ficha aquí) para seleccionarla: se mueve arrastrando su haz y tiene sus propios tiradores de alcance y apertura.
       </p>
+      {activeCh != null && (
+        <button className="mb-2 text-xs font-semibold text-vt-red" onClick={() => useStore.getState().select({ kind: 'camera', id: cam.id })}>← Volver a la lente principal (canal 1)</button>
+      )}
       {chs.map(({ index: i, label, st, hidden }) => {
         const spec = cs.product.channels![i];
         const o = st.optics;
         const p = st.product;
         const vari = p.lens.maxMm > p.lens.minMm;
         return (
-          <div key={i} className="mb-2 rounded-lg border border-teal-200 p-2.5">
+          <div
+            key={i}
+            ref={(el) => { if (el && activeCh === i) el.scrollIntoView({ block: 'nearest' }); }}
+            className={`mb-2 cursor-pointer rounded-lg border p-2.5 ${activeCh === i ? 'border-vt-red ring-2 ring-red-100' : 'border-teal-200 hover:border-teal-400'}`}
+            onClick={(e) => { if ((e.target as HTMLElement).closest('input,button,select,label')) return; useStore.getState().select({ kind: 'camera', id: cam.id, ...(spec.linked ? {} : { ch: i }) }); }}
+            title={spec.linked ? undefined : 'Selecciónala para moverla o ajustarla en el mapa'}
+          >
             <div className="flex items-center gap-2">
               <b className="text-sm">{label}</b>
+              {activeCh === i && <span className="badge bg-vt-soft text-vt-red2">En el mapa</span>}
               <label className="ml-auto flex items-center gap-1 text-[11px] text-slate-600">
                 <input type="checkbox" disabled={ro} checked={!hidden} onChange={(e) => setCh(i, { hidden: !e.target.checked })} />
                 En el plano

@@ -70,6 +70,7 @@ export function channelCamera(cam: PlacedCamera, p: CameraProduct, i: number, ma
     tiltAuto: linked || ch.fixedTiltDeg != null ? false : s.tiltAuto,
     tiltDeg: linked ? mainTiltDeg : ch.fixedTiltDeg ?? s.tiltDeg,
     focalMm: s.focalMm,
+    displayRange: s.displayRange,
     corridor: linked ? cam.corridor : undefined,
     analytics: { choice: 'ninguna' },
     locked: cam.locked,

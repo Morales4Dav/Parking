@@ -130,6 +130,7 @@ export interface PlacedCamera {
 
 export interface ChannelSetting {
   hidden?: boolean;
+  displayRange?: { level?: 'D' | 'O' | 'R' | 'I'; m?: number };
   bearingDeg?: number;
   tiltDeg?: number;
   tiltAuto?: boolean;

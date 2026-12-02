@@ -209,6 +209,8 @@ export interface SceneOptions {
   analitica?: boolean;
   project?: ProjectCtx;
   selectedId?: string | null;
+  /** Lente seleccionada de la cámara seleccionada (índice del canal extra). */
+  selectedCh?: number | null;
   /** En el informe: la cámara protagonista; el resto se atenúa. */
   focusId?: string | null;
 }
@@ -322,15 +324,17 @@ export function buildScene(floor: Floor, o: SceneOptions) {
     const sel = o.selectedId;
     const isSel = sel === cam.id || (!!cam.parentId && sel === cam.parentId);
     const dim = focus ? (focus === cam.id || focus === cam.parentId ? 1 : 0.25) : sel && !isSel ? 0.7 : 1;
-    drawCone(st, dim, isSel || focus === cam.id, {});
+    const chSel = sel === cam.id ? o.selectedCh ?? null : null;
+    drawCone(st, dim, (isSel && chSel == null) || focus === cam.id, {});
 
     for (const ch of channelStates(st, floor, o.project)) {
       if (ch.hidden) continue;
       channels.push(ch.st);
-      // Lentes iguales de una multidireccional: con sus bandas DORI, como el canal 1
+      // Lentes que se orientan por separado (multidireccionales, fija de un tándem…): haz completo con DORI.
+      // Las que van unidas al canal 1 (visible de una bi-espectro) solo con contorno, para no taparlo.
       const spec = st.product.channels![ch.index];
-      const full = spec.kind === 'segunda' && !spec.linked;
-      drawCone(ch.st, dim, isSel || focus === cam.id, { owner: cam.id, ch: ch.index, ...(full ? { full: true } : {}) });
+      const full = !spec.linked;
+      drawCone(ch.st, dim, (isSel && chSel === ch.index) || focus === cam.id, { owner: cam.id, ch: ch.index, ...(full ? { full: true } : {}) });
     }
 
     const reach = st.shownM;

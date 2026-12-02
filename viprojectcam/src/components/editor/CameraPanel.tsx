@@ -15,7 +15,7 @@ import { SENSOR_WIDTH_MM } from '../../lib/optics';
 import TargetSim from './TargetSim';
 import CameraView3D from './CameraView3D';
 import { BlindCoverChildNote, BlindCoverSection, ChannelsSection, StreetLinks, TerrainInfoBox } from './CameraExtras';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import CameraIcon, { FORM_NAME } from '../CameraIcon';
 
 type Tab = 'resumen' | 'instalacion' | 'alcance' | 'analitica' | 'canales';
@@ -29,6 +29,11 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
   const project = useOpenProject();
   const [big, setBig] = useState(false);
   const [tab, setTab] = useState<Tab>(lastTab);
+  // Lente seleccionada en el mapa (cámaras de varios canales): se abre su pestaña
+  const selCh = useStore((st) => (st.selection?.kind === 'camera' && st.selection.id === cam.id ? st.selection.ch ?? null : null));
+  useEffect(() => {
+    if (selCh != null) { lastTab = 'canales'; setTab('canales'); }
+  }, [selCh]);
   const cs = cameraState(cam, floor, project);
   if (!cs) return <div className="p-5 text-sm text-red-600">Producto {cam.productId} no encontrado en el catálogo.</div>;
   const { product: p, optics: o } = cs;
@@ -355,7 +360,7 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
 
       {current === 'analitica' && <AnalyticsSection cs={cs} readOnly={readOnly} onChange={(a) => up({ analytics: a })} />}
 
-      {current === 'canales' && project && <ChannelsSection cs={cs} floor={floor} project={project} readOnly={readOnly} />}
+      {current === 'canales' && project && <ChannelsSection cs={cs} floor={floor} project={project} readOnly={readOnly} activeCh={selCh} />}
     </div>
   );
 }

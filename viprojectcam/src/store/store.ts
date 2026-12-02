@@ -38,7 +38,8 @@ const idbStorage: PersistStorage<unknown> = {
 export const uid = (p = 'id') => `${p}-${Math.random().toString(36).slice(2, 9)}${Date.now().toString(36).slice(-3)}`;
 
 export type Tool = 'select' | 'muro' | 'regla' | 'muneco' | 'texto' | 'calibrar';
-export type Selection = { kind: 'camera' | 'wall' | 'overlay' | 'markup'; id: string } | null;
+/** `ch`: lente seleccionada de una cámara de varios canales (0 = canal 2). */
+export type Selection = { kind: 'camera' | 'wall' | 'overlay' | 'markup'; id: string; ch?: number } | null;
 export type View = 'proyectos' | 'editor' | 'presupuesto' | 'admin' | 'feedback';
 
 export interface Layers {
