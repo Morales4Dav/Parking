@@ -3,7 +3,8 @@ import { useStore, type Layers, type Tool } from '../../store/store';
 
 const TOOLS: { id: Tool; label: string; icon: string }[] = [
   { id: 'select', label: 'Seleccionar', icon: 'M5 3l14 8-6 2-2 6z' },
-  { id: 'muro', label: 'Muro', icon: 'M3 8h18v8H3zM9 8v8M15 8v8M3 12h18' },
+  { id: 'muro', label: 'Muro (clic en cada esquina)', icon: 'M3 8h18v8H3zM9 8v8M15 8v8M3 12h18' },
+  { id: 'columna', label: 'Columna (un clic en cada una)', icon: 'M8 4h8v16H8zM6 4h12M6 20h12' },
   { id: 'regla', label: 'Regla (medir)', icon: 'M3 17L17 3l4 4L7 21zM7 13l2 2M10 10l2 2M13 7l2 2' },
   { id: 'muneco', label: 'Muñeco / objetivo', icon: 'M12 3a3 3 0 110 6 3 3 0 010-6zM6 21c0-5 2.7-8 6-8s6 3 6 8' },
   { id: 'texto', label: 'Texto', icon: 'M5 5h14M12 5v14' },

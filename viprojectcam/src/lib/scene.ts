@@ -3,7 +3,7 @@ import type { CameraProduct, Floor, LatLng, PlacedCamera, Project } from '../typ
 import { analyticsRange, type AnalyticsResult } from './analytics';
 import { productFor } from '../data/catalog';
 import { cameraOptics, doriLevelAt, fractionAbove, ppmAt, DORI_COLOR, PERSON_HEIGHT_M, type CameraOptics } from './optics';
-import { coneRing, dest, distM, isObstructed, rayWallDistance, sectorRing, toPos, wallShadow } from './geo';
+import { columnCorners, coneRing, dest, distM, isObstructed, obstacleSegments, rayWallDistance, sectorRing, toPos, wallShadow } from './geo';
 import { channelCamera, channelLabel, channelProduct } from './channels';
 import { elevationAt, rayHit, terrainRay, type TerrainRay } from './terrain';
 import { coverTargetM } from './blindCover';
@@ -136,7 +136,7 @@ export function skyInImage(cam: PlacedCamera, optics: CameraOptics, floor: Floor
     const u = -1 + (2 * i) / (N - 1); // posición horizontal en la imagen
     const off = (Math.atan(u * halfH) * 180) / Math.PI;
     let elev = 0;
-    for (const w of floor.walls) {
+    for (const w of obstacleSegments(floor.walls)) {
       const d = rayWallDistance(cam.position, cam.bearingDeg + off, w);
       if (d == null || w.heightM <= cam.heightM) continue;
       const e = (Math.atan((w.heightM - cam.heightM) / d) * 180) / Math.PI;
@@ -168,7 +168,7 @@ export function cameraState(cam0: PlacedCamera, floor: Floor, project?: ProjectC
   const targetPos = dest(cam.position, targetDistM, targetBearing);
   const off = Math.abs((((targetBearing - cam.bearingDeg) % 360) + 540) % 360 - 180);
   const inFov = off <= optics.hfovDeg / 2 + 0.01 && targetDistM >= optics.blindM && targetDistM <= Math.max(optics.farM, 0);
-  const obstructed = isObstructed(cam.position, targetPos, floor.walls);
+  const obstructed = isObstructed(cam.position, targetPos, obstacleSegments(floor.walls));
   const ppm = ppmAt(targetDistM, optics.pxH, optics.hfovDeg);
   return {
     cam,
@@ -284,7 +284,7 @@ export function buildScene(floor: Floor, o: SceneOptions) {
 
     if (o.sombras && floor.walls.length) {
       const cone = coneRing(cam.position, 0, reach, b, h);
-      for (const w of floor.walls) {
+      for (const w of obstacleSegments(floor.walls)) {
         const sh = wallShadow(cam.position, w, reach, cone);
         if (sh) shadows.push({ ...sh, properties: { ...props, opacity: dim } } as Feature);
       }
@@ -356,7 +356,15 @@ export function buildScene(floor: Floor, o: SceneOptions) {
 
   const walls = fc(
     floor.walls.map((w) =>
-      line([toPos(w.a), toPos(w.b)], { id: w.id, kind: w.kind, selected: o.selectedId === w.id }),
+      w.kind === 'columna'
+        ? poly([...columnCorners(w), columnCorners(w)[0]].map(toPos), { id: w.id, kind: w.kind, selected: o.selectedId === w.id })
+        : line([toPos(w.a), toPos(w.b)], { id: w.id, kind: w.kind, selected: o.selectedId === w.id }),
+    ).concat(
+      // Punto en el centro de cada columna: se ve aunque con poco zoom mida 1-2 px
+      floor.walls.filter((w) => w.kind === 'columna').map((w) => ({
+        type: 'Feature', properties: { id: w.id, kind: w.kind, selected: o.selectedId === w.id },
+        geometry: { type: 'Point', coordinates: toPos({ lat: (w.a.lat + w.b.lat) / 2, lng: (w.a.lng + w.b.lng) / 2 }) },
+      }) as Feature),
     ),
   );
   const rulers = fc(

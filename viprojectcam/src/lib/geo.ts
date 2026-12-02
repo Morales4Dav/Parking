@@ -203,3 +203,30 @@ export function metersPerPixelFromCalibration(p1: [number, number], p2: [number,
 
 export const fmtM = (m: number, dec = 1) =>
   Number.isFinite(m) ? `${m.toLocaleString('es-ES', { maximumFractionDigits: dec, minimumFractionDigits: dec })} m` : '∞';
+
+/* ---------- columnas ---------- */
+
+/** Una columna se guarda como un muro de tipo «columna» cuyo tramo a→b es su lado (centrado en su punto). */
+export const columnCenter = (w: Pick<Wall, 'a' | 'b'>): LatLng => ({ lat: (w.a.lat + w.b.lat) / 2, lng: (w.a.lng + w.b.lng) / 2 });
+export const columnSide = (w: Pick<Wall, 'a' | 'b'>) => Math.max(0.05, distM(w.a, w.b));
+/** Columna nueva de `side` m de lado centrada en `c`. */
+export const makeColumn = (c: LatLng, side: number) => ({ a: dest(c, side / 2, 270), b: dest(c, side / 2, 90) });
+/** Las cuatro esquinas del cuadrado de la columna (alineado norte-sur). */
+export function columnCorners(w: Pick<Wall, 'a' | 'b'>): LatLng[] {
+  const c = columnCenter(w);
+  const h = (columnSide(w) / 2) * Math.SQRT2;
+  return [45, 135, 225, 315].map((b) => dest(c, h, b));
+}
+/**
+ * Obstáculos como segmentos: los muros tal cual y cada columna como sus dos diagonales (así tapa igual
+ * desde cualquier lado).
+ */
+export function obstacleSegments(walls: Wall[]): Wall[] {
+  const out: Wall[] = [];
+  for (const w of walls) {
+    if (w.kind !== 'columna') { out.push(w); continue; }
+    const [ne, se, sw, nw] = columnCorners(w);
+    out.push({ ...w, a: sw, b: ne }, { ...w, id: `${w.id}#2`, a: nw, b: se });
+  }
+  return out;
+}

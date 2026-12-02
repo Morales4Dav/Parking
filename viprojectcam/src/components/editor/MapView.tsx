@@ -4,7 +4,7 @@ import type { Floor, LatLng, PlacedCamera, Project } from '../../types';
 import { useStore, type Tool } from '../../store/store';
 import { buildScene, rulerLength, type CameraState } from '../../lib/scene';
 import {
-  angleDiff, bearingDeg, dest, distM, fmtM, imagePxToLatLng, latLngToImagePx,
+  angleDiff, bearingDeg, columnCenter, columnSide, dest, distM, fmtM, imagePxToLatLng, latLngToImagePx, makeColumn,
   metersPerPixelFromCalibration, overlayCorners, toPos,
 } from '../../lib/geo';
 import { productFor, refOf } from '../../data/catalog';
@@ -101,13 +101,21 @@ function addVectorLayers(map: MlMap) {
   map.addLayer({
     id: 'walls-casing', type: 'line', source: 'walls', layout: { 'line-cap': 'round', 'line-join': 'round' },
     // Borde blanco por debajo para que el muro destaque sobre el satélite y los haces
-    paint: { 'line-color': '#ffffff', 'line-width': ['match', ['get', 'kind'], 'valla', 7, 'columna', 15, 11], 'line-opacity': 0.95 },
+    paint: { 'line-color': '#ffffff', 'line-width': ['match', ['get', 'kind'], 'valla', 7, 'columna', 5, 11], 'line-opacity': 0.95 },
+  });
+  map.addLayer({
+    id: 'columns-dot', type: 'circle', source: 'walls', filter: ['==', ['geometry-type'], 'Point'],
+    paint: { 'circle-radius': 5, 'circle-color': ['case', ['get', 'selected'], '#ca181a', '#111111'], 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2 },
+  });
+  map.addLayer({
+    id: 'columns', type: 'fill', source: 'walls', filter: ['==', ['geometry-type'], 'Polygon'],
+    paint: { 'fill-color': ['case', ['get', 'selected'], '#ca181a', '#111111'] },
   });
   map.addLayer({
     id: 'walls', type: 'line', source: 'walls', layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: {
       'line-color': ['case', ['get', 'selected'], '#ca181a', ['==', ['get', 'kind'], 'valla'], '#334155', '#111111'],
-      'line-width': ['match', ['get', 'kind'], 'valla', 4, 'columna', 11, 7],
+      'line-width': ['match', ['get', 'kind'], 'valla', 4, 'columna', 2, 7],
     },
   });
   map.addLayer({ id: 'walls-hit', type: 'line', source: 'walls', paint: { 'line-color': '#000', 'line-opacity': 0, 'line-width': 16 } });
@@ -303,7 +311,7 @@ export default function MapView({ project, floor, readOnly }: { project: Project
       let best: LatLng | null = null;
       let bestD = 12;
       for (const w of live.current.floor.walls) {
-        if (w.id === exceptWall) continue;
+        if (w.id === exceptWall || w.kind === 'columna') continue;
         for (const q of [w.a, w.b]) {
           const qp = map.project([q.lng, q.lat]);
           const d = Math.hypot(qp.x - pp.x, qp.y - pp.y);
@@ -379,7 +387,7 @@ export default function MapView({ project, floor, readOnly }: { project: Project
 
       if (t === 'select' || ro) {
         const box: [[number, number], [number, number]] = [[e.point.x - 4, e.point.y - 4], [e.point.x + 4, e.point.y + 4]];
-        const w = map.queryRenderedFeatures(box, { layers: ['walls-hit'] })[0];
+        const w = map.queryRenderedFeatures(box, { layers: ['walls-hit', 'columns', 'columns-dot'] })[0];
         if (w) return s.select({ kind: 'wall', id: w.properties!.id as string });
         const r = map.queryRenderedFeatures(box, { layers: ['rulers-hit'] })[0];
         if (r) return s.select({ kind: 'markup', id: r.properties!.id as string });
@@ -403,11 +411,18 @@ export default function MapView({ project, floor, readOnly }: { project: Project
         const d = live.current.draft;
         if (d.length === 0) return setDraft([q]);
         if (distM(d[0], q) < 0.2) return setDraft([]);
-        const prev = live.current.floor.walls[live.current.floor.walls.length - 1];
+        const prev = [...live.current.floor.walls].reverse().find((w) => w.kind !== 'columna');
         const id = s.addWall({ a: d[0], b: q, heightM: prev?.heightM ?? 3, kind: prev?.kind ?? 'muro' });
         s.select({ kind: 'wall', id });
         const closed = q !== p; // se ha unido a un muro existente: termina la cadena
         setDraft(closed ? [] : [q]);
+        return;
+      }
+      if (t === 'columna') {
+        // Columna: un clic la coloca (cuadrada, del mismo tamaño y altura que la última)
+        const last = [...live.current.floor.walls].reverse().find((w) => w.kind === 'columna');
+        const id = s.addWall({ ...makeColumn(p, last ? columnSide(last) : 0.4), heightM: last?.heightM ?? 3, kind: 'columna' });
+        s.select({ kind: 'wall', id });
         return;
       }
       if (t === 'regla') {
@@ -542,7 +557,14 @@ export default function MapView({ project, floor, readOnly }: { project: Project
   }
   if (selection?.kind === 'wall' && editable) {
     const w = floor.walls.find((x) => x.id === selection.id);
-    if (w) {
+    if (w?.kind === 'columna') {
+      // Columna: solo se mueve entera (el tamaño se cambia en el panel)
+      specs.push({
+        key: `w:${w.id}:col`, at: columnCenter(w), draggable: true,
+        html: `<div class="map-tag" style="cursor:move;transform:translate(14px,-14px)" title="Arrastra para mover la columna">✥ Columna ${String(Math.round(columnSide(w) * 100))} cm · ${w.heightM} m</div>`,
+        onDrag: (p) => st.updateWall(w.id, makeColumn(p, columnSide(w))),
+      });
+    } else if (w) {
       const moveEnd = (end: 'a' | 'b', p: LatLng) => {
         const cur = live.current.floor.walls.find((x) => x.id === w.id);
         if (!cur) return;
@@ -659,7 +681,7 @@ export default function MapView({ project, floor, readOnly }: { project: Project
       <Legend
         summary={(() => {
           const ch = floor.devices.reduce((n, d) => n + 1 + (productFor(d)?.channels?.length ?? 0), 0);
-          return `${floor.devices.length} cámara${floor.devices.length === 1 ? '' : 's'} · ${ch} canal${ch === 1 ? '' : 'es'}${floor.walls.length ? ` · ${floor.walls.length} muros` : ''}`;
+          return `${floor.devices.length} cámara${floor.devices.length === 1 ? '' : 's'} · ${ch} canal${ch === 1 ? '' : 'es'}${floor.walls.length ? ` · ${floor.walls.filter((w) => w.kind !== 'columna').length} muros · ${floor.walls.filter((w) => w.kind === 'columna').length} columnas` : ''}`;
         })()}
         coords={`${centerInfo.lat.toFixed(5)}, ${centerInfo.lng.toFixed(5)}`}
       />
@@ -669,6 +691,7 @@ export default function MapView({ project, floor, readOnly }: { project: Project
 
 const TOOL_HINT: Record<Tool, string> = {
   select: '',
+  columna: 'Columna: haz clic donde va cada columna (cuadrada; el tamaño y la altura se cambian en el panel)',
   muro: 'Muro: clic en cada esquina (los tramos se unen solos; los extremos cercanos se enganchan). Doble clic para terminar',
   regla: 'Regla: haz clic en dos puntos para medir',
   muneco: 'Muñeco: haz clic donde quieras situar el objetivo de la cámara seleccionada',

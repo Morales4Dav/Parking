@@ -6,7 +6,7 @@ import { productFor, refOf } from '../../data/catalog';
 import { PROJECT_TYPES } from '../ProjectTypes';
 import { fileToOverlay } from '../../lib/planUpload';
 import { mapRef } from '../../lib/mapRef';
-import { fmtM, distM } from '../../lib/geo';
+import { columnCenter, columnSide, distM, fmtM, makeColumn } from '../../lib/geo';
 import { rulerLength } from '../../lib/scene';
 import CameraPanel from './CameraPanel';
 import { layoutImported, readCamerasXlsx } from '../../lib/excel';
@@ -45,10 +45,27 @@ export default function RightPanel({ project, floor, readOnly }: { project: Proj
 
 function WallPanel({ wall, readOnly }: { wall: Wall; readOnly: boolean }) {
   const { updateWall, removeWall } = useStore.getState();
+  if (wall.kind === 'columna') {
+    const side = columnSide(wall);
+    return (
+      <Section title="Columna">
+        <Slider label="Lado" unit="m" min={0.1} max={3} step={0.05} value={Math.round(side * 100) / 100} disabled={readOnly} onChange={(v) => updateWall(wall.id, makeColumn(columnCenter(wall), v))} />
+        <div className="mt-2">
+          <Slider label="Altura" unit="m" min={0.5} max={30} step={0.1} value={wall.heightM} disabled={readOnly} onChange={(v) => updateWall(wall.id, { heightM: v })} />
+        </div>
+        <ul className="mt-3 space-y-1 rounded-lg bg-slate-50 p-2.5 text-xs text-slate-600">
+          <li><b>Mover:</b> arrastra la etiqueta ✥ que sale a su lado.</li>
+          <li><b>Más columnas:</b> herramienta Columna de la barra, un clic en cada una (salen del mismo tamaño y altura).</li>
+          <li>Tapa la visión desde cualquier lado: hace sombra rayada en los haces y bloquea al muñeco si queda detrás.</li>
+        </ul>
+        {!readOnly && <button className="btn-ghost mt-4 text-red-600" onClick={() => removeWall(wall.id)}>Eliminar columna</button>}
+      </Section>
+    );
+  }
   return (
     <Section title="Muro / obstáculo">
       <div className="mb-3 flex gap-1.5">
-        {(['muro', 'columna', 'valla'] as const).map((k) => (
+        {(['muro', 'valla'] as const).map((k) => (
           <button key={k} disabled={readOnly} className={wall.kind === k ? 'chip-on' : 'chip'} onClick={() => updateWall(wall.id, { kind: k })}>
             {k[0].toUpperCase() + k.slice(1)}
           </button>
@@ -228,7 +245,7 @@ function ProjectPanel({ project, floor, readOnly }: { project: Project; floor: F
       <AnalyticsProjectSection project={project} floor={floor} readOnly={readOnly} />
 
       <Section title="Muros y obstáculos">
-        <p className="text-sm text-slate-600">{floor.walls.length} muros · {floor.markups.filter((m) => m.kind === 'regla').length} medidas</p>
+        <p className="text-sm text-slate-600">{floor.walls.filter((w) => w.kind !== 'columna').length} muros · {floor.walls.filter((w) => w.kind === 'columna').length} columnas · {floor.markups.filter((m) => m.kind === 'regla').length} medidas</p>
       </Section>
     </div>
   );

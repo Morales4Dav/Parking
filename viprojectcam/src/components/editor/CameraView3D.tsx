@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Floor, LatLng, Project } from '../../types';
 import type { CameraState } from '../../lib/scene';
-import { fmtM, fromLocal, toLocal } from '../../lib/geo';
+import { columnCorners, fmtM, fromLocal, toLocal } from '../../lib/geo';
 import { DORI_COLOR, DORI_LABEL, DORI_ORDER, PERSON_HEIGHT_M } from '../../lib/optics';
 import { elevationAt } from '../../lib/terrain';
 
@@ -250,7 +250,13 @@ function draw(c: HTMLCanvasElement, cs: CameraState, floor: Floor, project: Proj
   }
 
   // Muros (de lejos a cerca)
-  const walls = floor.walls
+  // Las columnas se levantan como cuatro caras
+  const faces = floor.walls.flatMap((w) => {
+    if (w.kind !== 'columna') return [w];
+    const c = columnCorners(w);
+    return c.map((p, i) => ({ ...w, id: `${w.id}#${i}`, a: p, b: c[(i + 1) % 4] }));
+  });
+  const walls = faces
     .map((w) => {
       const a = toLocal(origin, w.a);
       const e = toLocal(origin, w.b);
