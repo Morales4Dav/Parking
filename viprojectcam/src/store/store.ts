@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist, type PersistStorage, type StorageValue } from 'zustand/middleware';
 import { del, get, set } from 'idb-keyval';
 import { syncBlindCovers } from '../lib/blindCover';
+import { productFor } from '../data/catalog';
 import type { BaseKind, Floor, Markup, PlacedCamera, PlanOverlay, Project, ProjectType, User, Wall } from '../types';
 import { USERS } from '../data/users';
 import { SERVER_MODE } from '../api';
@@ -186,7 +187,7 @@ export const useStore = create<State>()(
           return id;
         },
         updateCamera: (id, patch) =>
-          floorPatch((f) => ({ devices: f.devices.map((d) => (d.id === id ? { ...d, ...patch } : d)) })),
+          floorPatch((f) => ({ devices: f.devices.map((d) => (d.id === id ? { ...d, ...freezeChannels(d, patch) } : d)) })),
         duplicateCamera: (id) => {
           const p = getS().projects.find((x) => x.id === getS().openProjectId);
           const src = p?.floors[0].devices.find((d) => d.id === id);
@@ -246,6 +247,21 @@ export const useStore = create<State>()(
     },
   ),
 );
+
+/**
+ * Lentes que se orientan por separado (la fija de un PTZ tándem, la PT de una cámara tándem): al girar el
+ * canal 1 se quedan donde estaban; hasta entonces lo seguían.
+ */
+function freezeChannels(cam: PlacedCamera, patch: Partial<PlacedCamera>): Partial<PlacedCamera> {
+  if (patch.bearingDeg == null || patch.bearingDeg === cam.bearingDeg || patch.channels) return patch;
+  const specs = productFor(cam)?.channels;
+  if (!specs?.some((c) => !c.linked)) return patch;
+  const channels = specs.map((c, i) => {
+    const cur = cam.channels?.[i] ?? {};
+    return !c.linked && cur.bearingDeg == null ? { ...cur, bearingDeg: cam.bearingDeg } : cur;
+  });
+  return { ...patch, channels };
+}
 
 /* ---------- selectores y permisos ---------- */
 

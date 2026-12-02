@@ -78,6 +78,12 @@ def build_channel(specs: dict, p: dict, label: str, others: str, kind: str, link
     # Lente
     lens_txt = first(specs, r"lente (visible|[óo]ptic)") or first(specs, rf"^(?:lente|[óo]ptica)s?\s+(?:{label})") or g(r"^lente|^[óo]ptica")
     a, b = fw.parse_lens(lens_txt or "")
+    if not a and kind == "panoramica":
+        # «PTZ - 4.8~120mm · L. Fija - 4mm» o código Uniview «-F40C» (4 mm)
+        full = first(specs, r"^lente|^[óo]ptica") or ""
+        m = re.search(r"(?:fij\w*|panor\w*)[^0-9·]{0,12}(\d+(?:[.,]\d+)?)\s*mm", full, re.I) or re.search(r"-F(\d)(\d)C?\b", p["id"])
+        if m:
+            a = float(m.group(1).replace(",", ".")) if m.lastindex == 1 else int(m.group(1)) + int(m.group(2)) / 10
     if a:
         ch["lens"] = {"type": "motorizada" if b and b > a else "fija", "minMm": a, "maxMm": b or a}
     else:
@@ -174,7 +180,16 @@ def channel_for(ref: str, p: dict, specs: dict) -> dict | list | None:
         if not re.search(r"tandem|panor|\+\s*\d+ ?MP|2\s?x\s?\d+(?:\.\d)?\s?MP", desc + " " + " ".join(specs.values()), re.I):
             return None
         # Tándem: el canal 1 es el PTZ; el 2, la panorámica fija
-        return build_channel(specs, p, r"panor|fija", r"ptz|detalle|varifocal", "panoramica", False, False)
+        ch = build_channel(specs, p, r"panor|fija", r"ptz|detalle|varifocal", "panoramica", False, False)
+        # Si el ángulo del canal 1 (PTZ) es en realidad el de la panorámica, se recalcula con su sensor
+        h = (p.get("hfovDeg") or {}).get("atMin")
+        if h and h > 80 and p["lens"]["minMm"] >= 3.5:
+            import math
+            sw = {'1/2.7"': 5.3, '1/2.8"': 5.1, '1/1.8"': 7.2, '1/2"': 6.4, '1/3"': 4.8, '1/2.5"': 5.76}.get(p.get("sensor"), 5.1)
+            fov = lambda f: round(2 * math.degrees(math.atan(sw / (2 * f))), 1)
+            p["hfovDeg"] = {"atMin": fov(p["lens"]["minMm"]), "atMax": fov(p["lens"]["maxMm"])}
+            p.setdefault("sources", {})["hfov"] = "calculado"
+        return ch
     multi = multi_lens(specs, p)
     if multi:
         return multi
@@ -189,7 +204,8 @@ def channel_for(ref: str, p: dict, specs: dict) -> dict | list | None:
             ch["pending"] = [x for x in ch.get("pending", []) if x != "lente"]
         return ch
     # Domo doble / dos lentes iguales: el canal 2 es igual que el 1 y se orienta aparte
-    return {"kind": "segunda", "linked": False, "copy": True}
+    # Domo o bullet con dos lentes fijas: miran hacia el mismo sitio
+    return {"kind": "segunda", "linked": True, "copy": True}
 
 
 def main(specs_path: str, catalog_path: str):
