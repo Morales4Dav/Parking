@@ -10,8 +10,11 @@ import embedded from 'virtual:embedded-catalog';
  * - modo servidor: se descarga de /api/catalog tras iniciar sesión (setCatalog); nunca va en el JS público.
  */
 export let CATALOG: CameraProduct[] = (embedded ?? seed) as unknown as CameraProduct[];
+/** En modo servidor el catálogo llega tras iniciar sesión: hasta entonces no se cuenta. */
+let state: 'pendiente' | 'ok' | 'vacio' = typeof __SERVER__ !== 'undefined' && __SERVER__ ? 'pendiente' : 'ok';
 export function setCatalog(list: CameraProduct[]) {
   CATALOG = list.length ? list : (seed as unknown as CameraProduct[]);
+  state = list.length ? 'ok' : 'vacio';
 }
 
 /** Marcas CCTV en el orden del árbol. Hikvision unifica Value, Pro y Solutions. */
@@ -65,4 +68,5 @@ export const FORM_LABEL: Record<CameraProduct['form'], string> = {
 };
 
 /** Versión visible en la app: fecha de generación y nº de cámaras (para no confundir descargas antiguas). */
-export const buildLabel = () => `Versión ${typeof __BUILD__ === 'string' ? __BUILD__ : 'desarrollo'} · ${CATALOG.length.toLocaleString('es-ES')} cámaras`;
+export const buildLabel = () =>
+  `Versión ${typeof __BUILD__ === 'string' ? __BUILD__ : 'desarrollo'}${state === 'ok' ? ` · ${CATALOG.length.toLocaleString('es-ES')} cámaras` : state === 'vacio' ? ' · sin catálogo en el servidor (solo cámaras de prueba)' : ''}`;
