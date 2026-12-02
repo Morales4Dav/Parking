@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import maplibregl, { type GeoJSONSource, type ImageSource, type Map as MlMap, type StyleSpecification } from 'maplibre-gl';
-import type { Floor, LatLng, Project } from '../../types';
+import type { Floor, LatLng, PlacedCamera, Project } from '../../types';
 import { useStore, type Tool } from '../../store/store';
 import { buildScene, rulerLength, type CameraState } from '../../lib/scene';
 import {
@@ -13,6 +13,11 @@ import { FORM_NAME, cameraIconSvg } from '../CameraIcon';
 import { focalForHfov, hfovAtFocal } from '../../lib/optics';
 import { mapRef } from '../../lib/mapRef';
 import { defaultCamera } from './placement';
+
+/** Portapapeles de cámaras (Ctrl+C / Ctrl+V): vale entre proyectos de la misma pestaña. */
+let camClipboard: { cam: Omit<PlacedCamera, 'id' | 'label'>; pasted: number } | null = null;
+/** Última posición del ratón sobre el mapa (null si está fuera). */
+let mouseOnMap: LatLng | null = null;
 
 /* ---------------- estilo base ---------------- */
 
@@ -336,6 +341,7 @@ export default function MapView({ project, floor, readOnly }: { project: Project
       map.getCanvas().style.cursor = '';
     };
     const onMove = (e: maplibregl.MapMouseEvent) => {
+      mouseOnMap = { lat: e.lngLat.lat, lng: e.lngLat.lng };
       if (rotating) {
         const cam = live.current.floor.devices.find((d) => d.id === rotating);
         if (!cam) return;
@@ -424,12 +430,15 @@ export default function MapView({ project, floor, readOnly }: { project: Project
     map.on('mousedown', onDown);
     window.addEventListener('mouseup', onUp);
     map.on('mousemove', onMove);
+    const onOut = () => { mouseOnMap = null; };
+    map.on('mouseout', onOut);
     map.on('click', onClick);
     map.on('dblclick', onDbl);
     return () => {
       map.off('mousedown', onDown);
       window.removeEventListener('mouseup', onUp);
       map.off('mousemove', onMove);
+      map.off('mouseout', onOut);
       map.off('click', onClick);
       map.off('dblclick', onDbl);
     };
@@ -455,6 +464,27 @@ export default function MapView({ project, floor, readOnly }: { project: Project
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd' && s.selection?.kind === 'camera' && !live.current.readOnly) {
         e.preventDefault();
         s.duplicateCamera(s.selection.id);
+        return;
+      }
+      // Copiar y pegar cámaras (Ctrl+C / Ctrl+V), como Duplicar pero donde quieras
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key.toLowerCase() === 'c' && s.selection?.kind === 'camera' && !window.getSelection()?.toString()) {
+        const cam = live.current.floor.devices.find((d) => d.id === s.selection!.id);
+        if (!cam) return;
+        const src = cam.parentId ? live.current.floor.devices.find((d) => d.id === cam.parentId) ?? cam : cam;
+        const { id: _i, label: _l, locked: _k, parentId: _p, ...rest } = src;
+        camClipboard = { cam: JSON.parse(JSON.stringify(rest)), pasted: 0 };
+        e.preventDefault();
+        s.showToast(`${src.label} copiada · Ctrl+V para pegarla`);
+        return;
+      }
+      if (mod && e.key.toLowerCase() === 'v' && camClipboard && !live.current.readOnly) {
+        e.preventDefault();
+        camClipboard.pasted++;
+        const c = camClipboard.cam;
+        const at = mouseOnMap ?? dest(c.position, 5 * camClipboard.pasted, c.bearingDeg + 90);
+        const id = s.addCamera({ ...JSON.parse(JSON.stringify(c)), position: at });
+        s.select({ kind: 'camera', id });
         return;
       }
       if ((e.key === 'Delete' || e.key === 'Backspace') && s.selection && !live.current.readOnly) {

@@ -243,7 +243,7 @@ export default function CatalogPanel({ project, readOnly }: { project: Project; 
           );
         })}
       </div>
-      <div className="border-t p-3 text-xs text-slate-500">Arrastra al mapa o pulsa <b>+</b> para colocar en el centro. <kbd>Supr</kbd> borra la selección.</div>
+      <div className="border-t p-3 text-xs text-slate-500">Arrastra al mapa o pulsa <b>+</b> para colocar en el centro. <kbd>Ctrl+C</kbd> / <kbd>Ctrl+V</kbd> copia y pega la cámara seleccionada (se pega donde esté el ratón); <kbd>Supr</kbd> la borra.</div>
     </div>
   );
 }

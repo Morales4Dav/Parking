@@ -63,7 +63,7 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
             <div className="truncate font-title text-[20px] font-semibold leading-tight text-vt-ink" title={refOf(p)}>{refOf(p)}</div>
           </div>
           {!readOnly && (
-            <button className="h-7 shrink-0 rounded-md border border-slate-300 px-2 text-xs font-semibold text-vt-ink hover:border-vt-red hover:text-vt-red" title="Copia con los mismos ajustes (Ctrl+D)" onClick={() => useStore.getState().duplicateCamera(cam.id)}>
+            <button className="h-7 shrink-0 rounded-md border border-slate-300 px-2 text-xs font-semibold text-vt-ink hover:border-vt-red hover:text-vt-red" title="Copia con los mismos ajustes (Ctrl+D; o Ctrl+C y Ctrl+V para pegarla donde esté el ratón)" onClick={() => useStore.getState().duplicateCamera(cam.id)}>
               Duplicar
             </button>
           )}
@@ -174,7 +174,7 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
         />
         {!readOnly && (
           <div className="mt-3 flex gap-2">
-            <button className="btn-ghost" title="Copia con los mismos ajustes (Ctrl+D)" onClick={() => useStore.getState().duplicateCamera(cam.id)}>Duplicar</button>
+            <button className="btn-ghost" title="Copia con los mismos ajustes (Ctrl+D; o Ctrl+C y Ctrl+V para pegarla donde esté el ratón)" onClick={() => useStore.getState().duplicateCamera(cam.id)}>Duplicar</button>
             <button className="btn-ghost" onClick={() => updateCamera(cam.id, { locked: !cam.locked })}>{cam.locked ? 'Desbloquear' : 'Bloquear'}</button>
             <button className="btn-ghost text-red-600" onClick={() => removeCamera(cam.id)}>Eliminar</button>
           </div>
