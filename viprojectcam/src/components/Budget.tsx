@@ -3,6 +3,8 @@ import { BUDGET_CATEGORIES, budgetLines, recordingChannels } from '../lib/budget
 import { exportBudgetXlsx } from '../lib/excel';
 import AppHeader, { ProjectSteps } from './AppHeader';
 import CameraIcon from './CameraIcon';
+import ProductThumb from './ProductThumb';
+import { CATALOG, refOf } from '../data/catalog';
 
 export default function Budget() {
   const project = useOpenProject()!;
@@ -51,9 +53,14 @@ export default function Budget() {
                     <div className="border-b border-vt-line bg-[#fafafa] px-5 py-2.5 font-title text-[13px] font-bold uppercase tracking-wider text-vt-red">{cat}</div>
                     {ls.map((l) => (
                       <div key={l.key} className="grid grid-cols-[64px_1fr_150px_150px] items-center border-b border-[#f0f0f0] px-5 py-3">
-                        <span className="grid h-11 w-11 place-items-center rounded-md bg-[#f1f1f1] text-vt-ink">
-                          {l.form ? <CameraIcon form={l.form} size={22} /> : <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M9 9h6v6H9z" /></svg>}
-                        </span>
+                        {(() => {
+                          const prod = l.form ? CATALOG.find((x) => refOf(x) === l.reference) : undefined;
+                          return prod ? <ProductThumb p={prod} size={44} /> : (
+                            <span className="grid h-11 w-11 place-items-center rounded-md bg-[#f1f1f1] text-vt-ink">
+                              {l.form ? <CameraIcon form={l.form} size={22} /> : <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M9 9h6v6H9z" /></svg>}
+                            </span>
+                          );
+                        })()}
                         <div className="min-w-0">
                           <div className="font-title text-[16px] font-semibold text-vt-ink">{l.reference}</div>
                           <div className="text-[12.5px] text-[#8a8a8a]">{l.description}</div>

@@ -205,6 +205,9 @@ export interface CameraProduct {
   specsPending?: string[];
   /** Ficha verificada que ya no está en el catálogo vivo. */
   notInCatalog?: boolean;
+  /** Foto pequeña del producto (THUMB de Atlas): nombre del fichero en el servidor y URL original. */
+  thumb?: string;
+  thumbSrc?: string;
   /** Lee matrículas aunque en el CATALOG no esté como LPR (dato de la web). */
   lpr?: boolean;
   /** Canales extra (cámaras que graban 2 canales). */

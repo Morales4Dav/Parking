@@ -23,3 +23,9 @@ export async function api<T = unknown>(method: string, path: string, body?: unkn
   }
   return data as T;
 }
+
+/** Anota una acción para las estadísticas de uso del administrador (solo en el servidor; nunca falla). */
+export function track(kind: 'informe_pdf' | 'excel_material' | 'excel_importado', projectId?: string) {
+  if (!SERVER_MODE) return;
+  api('POST', '/api/events', { kind, projectId }).catch(() => {});
+}

@@ -46,7 +46,15 @@ function checkPassword(pw, stored) {
 const sha = (t) => createHash('sha256').update(t).digest('hex');
 const tempPassword = () => randomBytes(9).toString('base64url');
 
+/** Registra una acción para las estadísticas (no guarda contenido, solo qué, quién y cuándo). */
+function logEvent(userId, kind, projectId = null) {
+  try {
+    db.prepare('INSERT INTO events (user_id, kind, project_id, created_at) VALUES (?,?,?,?)').run(userId, kind, projectId, now());
+  } catch { /* las estadísticas nunca deben romper una petición */ }
+}
+
 function newSession(res, userId) {
+  logEvent(userId, 'acceso');
   const token = randomBytes(32).toString('base64url');
   const exp = new Date(Date.now() + SESSION_DAYS * 864e5).toISOString();
   db.prepare('INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?,?,?,?)').run(sha(token), userId, now(), exp);
@@ -210,6 +218,7 @@ route('GET', /^\/api\/projects\/([\w-]+)$/, async (_req, res, me, [id]) => {
   const perm = permission(me, row);
   if (!perm) fail(404, 'Proyecto no encontrado');
   const project = { ...JSON.parse(row.data), id: row.id, ownerId: row.owner_id, shares: sharesOf(row.id) };
+  logEvent(me.id, 'proyecto_abierto', id);
   send(res, 200, { project, version: row.version, permission: perm });
 });
 
@@ -233,6 +242,7 @@ route('PUT', /^\/api\/projects\/([\w-]+)$/, async (req, res, me, [id]) => {
     db.prepare('INSERT INTO projects (id, owner_id, name, data, summary, version, updated_at, updated_by) VALUES (?,?,?,?,?,?,?,?)')
       .run(id, me.id, str(p.name, 200) || 'Proyecto', JSON.stringify(data), JSON.stringify(summaryOf(p)), 1, ts, me.id);
     writeShares();
+    logEvent(me.id, 'proyecto_creado', id);
     return send(res, 201, { version: 1, updatedAt: ts });
   }
   const perm = permission(me, row);
@@ -255,8 +265,83 @@ route('DELETE', /^\/api\/projects\/([\w-]+)$/, async (_req, res, me, [id]) => {
   if (!row) return send(res, 200, { ok: true });
   if (row.owner_id !== me.id && me.role !== 'admin') fail(403, 'Solo el propietario puede eliminar el proyecto');
   db.prepare('DELETE FROM projects WHERE id = ?').run(id);
+  logEvent(me.id, 'proyecto_borrado', id);
   send(res, 200, { ok: true });
 });
+
+// Actividad que solo conoce el navegador (descargas)
+const CLIENT_EVENTS = ['informe_pdf', 'excel_material', 'excel_importado'];
+route('POST', /^\/api\/events$/, async (req, res, me) => {
+  const b = await readJson(req);
+  if (!CLIENT_EVENTS.includes(b.kind)) fail(400, 'Evento no válido');
+  logEvent(me.id, b.kind, typeof b.projectId === 'string' ? b.projectId.slice(0, 64) : null);
+  send(res, 200, { ok: true });
+});
+
+// Estadísticas de uso (solo administradores)
+route('GET', /^\/api\/admin\/stats$/, async (_req, res) => {
+  const day = 864e5;
+  const t = Date.now();
+  const since30 = new Date(t - 30 * day).toISOString();
+  const users = db.prepare('SELECT id, name, email, role, active, created_at, last_login_at FROM users ORDER BY name').all();
+  const ev = db.prepare('SELECT user_id, kind, created_at FROM events WHERE created_at >= ?').all(new Date(t - 84 * day).toISOString());
+  const per = new Map(users.map((u) => [u.id, { projects: 0, cameras: 0, lastProject: null, accesos30: 0, abiertos30: 0, creados30: 0, informes30: 0, excel30: 0 }]));
+  const products = new Map();
+  const byType = {};
+  let cameras = 0;
+  const created = [];
+  for (const r of db.prepare('SELECT id, owner_id, data, updated_at FROM projects').all()) {
+    let d;
+    try { d = JSON.parse(r.data); } catch { continue; }
+    const devs = (d.floors ?? []).flatMap((f) => f.devices ?? []);
+    cameras += devs.length;
+    for (const dv of devs) if (!dv.parentId) products.set(dv.productId, (products.get(dv.productId) ?? 0) + 1);
+    const type = d.type === 'cctv' ? 'generico' : d.type ?? 'generico';
+    byType[type] = (byType[type] ?? 0) + 1;
+    if (d.createdAt) created.push(d.createdAt);
+    const u = per.get(r.owner_id);
+    if (u) {
+      u.projects++;
+      u.cameras += devs.length;
+      if (!u.lastProject || r.updated_at > u.lastProject) u.lastProject = r.updated_at;
+    }
+  }
+  const key = { acceso: 'accesos30', proyecto_abierto: 'abiertos30', proyecto_creado: 'creados30', informe_pdf: 'informes30', excel_material: 'excel30' };
+  for (const e of ev) {
+    const u = per.get(e.user_id);
+    if (u && e.created_at >= since30 && key[e.kind]) u[key[e.kind]]++;
+  }
+  // Semanas (lunes) de las últimas 12
+  const monday = (iso) => { const d = new Date(iso); const k = (d.getUTCDay() + 6) % 7; d.setUTCHours(0, 0, 0, 0); d.setUTCDate(d.getUTCDate() - k); return d.toISOString().slice(0, 10); };
+  const weeks = [];
+  for (let i = 11; i >= 0; i--) weeks.push({ week: monday(new Date(t - i * 7 * day).toISOString()), proyectos: 0, accesos: 0, informes: 0, usuarios: new Set() });
+  const wk = new Map(weeks.map((w) => [w.week, w]));
+  for (const c of created) { const w = wk.get(monday(c)); if (w) w.proyectos++; }
+  for (const e of ev) {
+    const w = wk.get(monday(e.created_at));
+    if (!w) continue;
+    if (e.kind === 'acceso') w.accesos++;
+    if (e.kind === 'informe_pdf') w.informes++;
+    if (e.user_id) w.usuarios.add(e.user_id);
+  }
+  const active30 = new Set(ev.filter((e) => e.created_at >= since30).map((e) => e.user_id));
+  for (const u of users) if (u.last_login_at && u.last_login_at >= since30) active30.add(u.id);
+  send(res, 200, {
+    totals: {
+      users: users.length,
+      activeUsers30: active30.size,
+      projects: [...per.values()].reduce((n, u) => n + u.projects, 0),
+      projects30: created.filter((c) => c >= since30).length,
+      cameras,
+      informes30: ev.filter((e) => e.kind === 'informe_pdf' && e.created_at >= since30).length,
+      excel30: ev.filter((e) => e.kind === 'excel_material' && e.created_at >= since30).length,
+    },
+    weekly: weeks.map((w) => ({ week: w.week, proyectos: w.proyectos, accesos: w.accesos, informes: w.informes, usuarios: w.usuarios.size })),
+    users: users.map((u) => ({ id: u.id, name: u.name, email: u.email, role: u.role, active: !!u.active, createdAt: u.created_at, lastLoginAt: u.last_login_at, ...per.get(u.id) })),
+    topProducts: [...products.entries()].sort((a, b) => b[1] - a[1]).slice(0, 15).map(([productId, count]) => ({ productId, count })),
+    byType,
+  });
+}, { admin: true });
 
 // Feedback
 route('POST', /^\/api\/feedback$/, async (req, res, me) => {
@@ -367,6 +452,18 @@ function serveStatic(req, res) {
   res.end(readFileSync(file));
 }
 
+/** Fotos pequeñas de producto (THUMB de Atlas): data/thumbs/<nombre>.jpg */
+const THUMBS_DIR = join(DATA_DIR, 'thumbs');
+function serveThumb(path, res) {
+  const name = decodeURIComponent(path.slice('/thumbs/'.length));
+  if (!/^[\w.-]+\.(jpg|jpeg|png|webp)$/i.test(name)) return send(res, 404, { error: 'No existe' });
+  const file = join(THUMBS_DIR, name);
+  if (!existsSync(file)) return send(res, 404, { error: 'No existe' });
+  const type = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' }[extname(file).toLowerCase()];
+  res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'public, max-age=604800' });
+  res.end(readFileSync(file));
+}
+
 /* ---------------- servidor ---------------- */
 
 const server = createServer(async (req, res) => {
@@ -375,6 +472,7 @@ const server = createServer(async (req, res) => {
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   try {
     const path = new URL(req.url, 'http://x').pathname;
+    if (path.startsWith('/thumbs/')) return serveThumb(path, res);
     if (!path.startsWith('/api/')) return serveStatic(req, res);
     for (const r of routes) {
       if (r.method !== req.method) continue;

@@ -363,6 +363,16 @@ def main(specs_path: str, catalog_path: str):
                 if not p.get("channels"):
                     n_ch += 1
                 p["channels"] = [ch]
+    # Fotos de producto ya preparadas con thumbs.py
+    idx = Path(catalog_path).parent / "thumbs.local" / "index.json"
+    if idx.exists():
+        index = json.loads(idx.read_text(encoding="utf-8"))
+        for p in cat:
+            t = index.get(p["id"])
+            if t:
+                p["thumb"] = t["file"]
+                if t.get("src"):
+                    p["thumbSrc"] = t["src"]
     Path(catalog_path).write_text(json.dumps(cat, ensure_ascii=False, indent=0) + "\n", encoding="utf-8")
     print(json.dumps({"lpr_web": n_lpr, "dos_canales": n_ch}))
 

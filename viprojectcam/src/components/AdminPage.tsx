@@ -7,6 +7,8 @@ import type { Team, User } from '../types';
 import AppHeader from './AppHeader';
 import { KIND_LABEL, KIND_STYLE, STATUS_LABEL, STATUS_STYLE, type FeedbackItem } from './Feedback';
 import { downloadBlob } from '../lib/projectFile';
+import * as XLSX from 'xlsx';
+import { CATALOG, refOf } from '../data/catalog';
 
 const fmtDate = (s?: string) => (s ? new Date(s).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' }) : '—');
 
@@ -58,24 +60,202 @@ export function MyFeedbackPage() {
 interface AdminUser extends User { active: boolean; createdAt: string; lastLoginAt?: string }
 
 export function AdminPage() {
-  const [tab, setTab] = useState<'feedback' | 'usuarios' | 'equipos'>('feedback');
+  const [tab, setTab] = useState<'uso' | 'feedback' | 'usuarios' | 'equipos'>('uso');
   return (
     <div className="flex h-full flex-col">
-      <Header title="Administración" subtitle="Usuarios, equipos y comentarios" />
+      <Header title="Administración" subtitle="Uso, comentarios, usuarios y equipos" />
       <div className="border-b bg-white px-8">
         <nav className="mx-auto flex max-w-6xl gap-6 text-sm font-semibold">
-          {(['feedback', 'usuarios', 'equipos'] as const).map((t) => (
-            <button key={t} onClick={() => setTab(t)} className={`border-b-2 py-3 ${tab === t ? 'border-vt-red text-vt-red' : 'border-transparent text-slate-500'}`}>
-              {t === 'feedback' ? 'Comentarios' : t === 'usuarios' ? 'Usuarios' : 'Equipos'}
+          {(['uso', 'feedback', 'usuarios', 'equipos'] as const).map((t) => (
+            <button key={t} onClick={() => setTab(t)} className={`border-b-2 py-3 font-title text-[15px] ${tab === t ? 'border-vt-red text-vt-red' : 'border-transparent text-slate-500'}`}>
+              {t === 'uso' ? 'Uso y gráficas' : t === 'feedback' ? 'Comentarios' : t === 'usuarios' ? 'Usuarios' : 'Equipos'}
             </button>
           ))}
         </nav>
       </div>
       <main className="mx-auto w-full max-w-6xl flex-1 overflow-auto p-8">
+        {tab === 'uso' && <UsageAdmin />}
         {tab === 'feedback' && <FeedbackAdmin />}
         {tab === 'usuarios' && <UsersAdmin />}
         {tab === 'equipos' && <TeamsAdmin />}
       </main>
+    </div>
+  );
+}
+
+/* ------------------------------ Uso y gráficas ------------------------------ */
+
+interface Stats {
+  totals: { users: number; activeUsers30: number; projects: number; projects30: number; cameras: number; informes30: number; excel30: number };
+  weekly: { week: string; proyectos: number; accesos: number; informes: number; usuarios: number }[];
+  users: { id: string; name: string; email: string; role: User['role']; active: boolean; createdAt: string; lastLoginAt?: string; projects: number; cameras: number; lastProject?: string; accesos30: number; abiertos30: number; creados30: number; informes30: number; excel30: number }[];
+  topProducts: { productId: string; count: number }[];
+  byType: Record<string, number>;
+}
+
+const RED = '#ca181a';
+const GRAY = '#6f6f6f';
+const shortDate = (iso: string) => new Date(iso).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
+
+function StatTile({ label, value, hint }: { label: string; value: number | string; hint?: string }) {
+  return (
+    <div className="card px-5 py-4">
+      <div className="text-[12px] text-[#8a8a8a]">{label}</div>
+      <div className="font-title text-[30px] font-semibold leading-tight text-vt-ink">{typeof value === 'number' ? value.toLocaleString('es-ES') : value}</div>
+      {hint && <div className="text-[11.5px] text-[#9a9a9a]">{hint}</div>}
+    </div>
+  );
+}
+
+/** Barras verticales de una serie por semana (con el valor al pasar el ratón). */
+function WeekBars({ data, color, unit }: { data: { label: string; value: number; title: string }[]; color: string; unit: string }) {
+  const W = 520, H = 170, padL = 28, padB = 22, padT = 10;
+  const max = Math.max(1, ...data.map((d) => d.value));
+  const nice = max <= 5 ? 5 : Math.ceil(max / 5) * 5;
+  const bw = (W - padL - 8) / data.length;
+  const y = (v: number) => H - padB - ((H - padB - padT) * v) / nice;
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={`${unit} por semana`}>
+      {[0, Math.round(nice / 2), nice].map((v) => (
+        <g key={v}>
+          <line x1={padL} x2={W - 4} y1={y(v)} y2={y(v)} stroke="#ececec" />
+          <text x={padL - 6} y={y(v) + 3} textAnchor="end" fontSize="10" fill="#8a8a8a">{v}</text>
+        </g>
+      ))}
+      {data.map((d, i) => {
+        const x = padL + i * bw + 3;
+        const h = H - padB - y(d.value);
+        return (
+          <g key={d.label}>
+            <rect x={x - 2} y={padT} width={bw - 2} height={H - padB - padT} fill="transparent"><title>{d.title}</title></rect>
+            {d.value > 0 && <path d={`M${x},${H - padB} v${-Math.max(h - 4, 0)} q0,-4 4,-4 h${bw - 14} q4,0 4,4 v${Math.max(h - 4, 0)} z`} fill={color} pointerEvents="none" />}
+            {i % 2 === 1 && <text x={x + (bw - 6) / 2} y={H - 6} textAnchor="middle" fontSize="10" fill="#8a8a8a">{d.label}</text>}
+          </g>
+        );
+      })}
+      <line x1={padL} x2={W - 4} y1={H - padB} y2={H - padB} stroke="#cfcfcf" />
+    </svg>
+  );
+}
+
+/** Barras horizontales con etiqueta y valor (ranking). */
+function RankBars({ rows, color }: { rows: { label: string; value: number; sub?: string }[]; color: string }) {
+  const max = Math.max(1, ...rows.map((r) => r.value));
+  if (!rows.length) return <p className="text-sm text-vt-mute">Sin datos todavía.</p>;
+  return (
+    <ul className="space-y-2">
+      {rows.map((r) => (
+        <li key={r.label} className="grid grid-cols-[minmax(0,180px)_1fr_40px] items-center gap-3 text-[13px]" title={`${r.label}: ${r.value}`}>
+          <span className="truncate text-vt-ink">{r.label}{r.sub && <span className="ml-1 text-[11px] text-[#9a9a9a]">{r.sub}</span>}</span>
+          <span className="h-3 rounded-r bg-[#f1f1f1]"><span className="block h-3 rounded-r" style={{ width: `${(r.value / max) * 100}%`, background: color }} /></span>
+          <b className="text-right text-vt-ink">{r.value}</b>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function UsageAdmin() {
+  const [st, setSt] = useState<Stats | null>(null);
+  const [sort, setSort] = useState<'projects' | 'accesos30' | 'lastLoginAt'>('projects');
+  useEffect(() => { api<Stats>('GET', '/api/admin/stats').then(setSt).catch((e) => useStore.getState().showToast(e.message)); }, []);
+  if (!st) return <p className="text-vt-mute">Cargando estadísticas…</p>;
+  const t = st.totals;
+  const weeks = st.weekly.map((w) => ({ ...w, label: shortDate(w.week) }));
+  const users = [...st.users].sort((a, b) => sort === 'lastLoginAt' ? (b.lastLoginAt ?? '').localeCompare(a.lastLoginAt ?? '') : (b[sort] as number) - (a[sort] as number));
+  const productLabel = (id: string) => { const p = CATALOG.find((x) => x.id === id); return p ? refOf(p) : id === 'GENERICA' ? 'Cámara genérica' : id; };
+  const download = () => {
+    const rows = [['Usuario', 'Email', 'Rol', 'Proyectos', 'Cámaras', 'Accesos (30 d)', 'Proyectos abiertos (30 d)', 'Proyectos creados (30 d)', 'Informes PDF (30 d)', 'Excel (30 d)', 'Último acceso', 'Último proyecto', 'Alta']]
+      .concat(users.map((u) => [u.name, u.email, ROLE_LABEL[u.role], String(u.projects), String(u.cameras), String(u.accesos30), String(u.abiertos30), String(u.creados30), String(u.informes30), String(u.excel30), fmtDate(u.lastLoginAt), fmtDate(u.lastProject), fmtDate(u.createdAt)]));
+    const ws = XLSX.utils.aoa_to_sheet(rows);
+    const ws2 = XLSX.utils.aoa_to_sheet([['Semana (lunes)', 'Proyectos creados', 'Accesos', 'Informes PDF', 'Usuarios activos'], ...st.weekly.map((w) => [w.week, w.proyectos, w.accesos, w.informes, w.usuarios])]);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Usuarios');
+    XLSX.utils.book_append_sheet(wb, ws2, 'Semanas');
+    XLSX.writeFile(wb, `viprojectcam-uso-${new Date().toISOString().slice(0, 10)}.xlsx`);
+  };
+  const thSort = (k: typeof sort, label: string) => (
+    <th className="cursor-pointer px-3 py-2 text-right" onClick={() => setSort(k)}>{label}{sort === k ? ' ▾' : ''}</th>
+  );
+  return (
+    <div className="space-y-6">
+      <div className="flex items-end justify-between">
+        <div>
+          <h2 className="font-title text-[26px] font-normal text-vt-ink">Uso de Viprojectcam</h2>
+          <p className="text-sm text-vt-mute">Quién lo usa y cuánto. La actividad (accesos, informes, Excel) se registra desde esta versión.</p>
+        </div>
+        <button className="btn-ghost" onClick={download}>⬇ Descargar Excel</button>
+      </div>
+
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
+        <StatTile label="Usuarios" value={t.users} />
+        <StatTile label="Activos (30 días)" value={t.activeUsers30} hint={t.users ? `${Math.round((t.activeUsers30 / t.users) * 100)} % de los usuarios` : undefined} />
+        <StatTile label="Proyectos" value={t.projects} />
+        <StatTile label="Proyectos nuevos (30 días)" value={t.projects30} />
+        <StatTile label="Cámaras en proyectos" value={t.cameras} />
+        <StatTile label="Informes PDF (30 días)" value={t.informes30} hint={`${t.excel30} Excel de material`} />
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <div className="card px-5 py-4">
+          <h3 className="font-title text-[16px] font-semibold text-vt-ink">Proyectos creados por semana</h3>
+          <p className="mb-2 text-[12px] text-[#8a8a8a]">Últimas 12 semanas</p>
+          <WeekBars data={weeks.map((w) => ({ label: w.label, value: w.proyectos, title: `Semana del ${w.label}: ${w.proyectos} proyectos` }))} color={RED} unit="Proyectos" />
+        </div>
+        <div className="card px-5 py-4">
+          <h3 className="font-title text-[16px] font-semibold text-vt-ink">Accesos por semana</h3>
+          <p className="mb-2 text-[12px] text-[#8a8a8a]">Inicios de sesión · últimas 12 semanas</p>
+          <WeekBars data={weeks.map((w) => ({ label: w.label, value: w.accesos, title: `Semana del ${w.label}: ${w.accesos} accesos de ${w.usuarios} usuarios` }))} color={GRAY} unit="Accesos" />
+        </div>
+        <div className="card px-5 py-4">
+          <h3 className="mb-3 font-title text-[16px] font-semibold text-vt-ink">Proyectos por usuario</h3>
+          <RankBars rows={[...st.users].filter((u) => u.projects > 0).sort((a, b) => b.projects - a.projects).slice(0, 12).map((u) => ({ label: u.name, value: u.projects, sub: `${u.cameras} cám.` }))} color={RED} />
+        </div>
+        <div className="card px-5 py-4">
+          <h3 className="mb-3 font-title text-[16px] font-semibold text-vt-ink">Cámaras más usadas</h3>
+          <RankBars rows={st.topProducts.slice(0, 12).map((p) => ({ label: productLabel(p.productId), value: p.count }))} color={GRAY} />
+        </div>
+      </div>
+
+      <div className="card px-5 py-4">
+        <h3 className="mb-3 font-title text-[16px] font-semibold text-vt-ink">Proyectos por tipo</h3>
+        <RankBars rows={Object.entries(st.byType).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ label: k === 'perimetral' ? 'Perimetral' : k === 'lpr' ? 'LPR' : 'Genérico', value: v }))} color={RED} />
+      </div>
+
+      <div className="card overflow-hidden">
+        <div className="flex items-center justify-between px-5 pt-4">
+          <h3 className="font-title text-[16px] font-semibold text-vt-ink">Actividad por usuario</h3>
+          <span className="text-[12px] text-[#8a8a8a]">Pulsa una columna para ordenar</span>
+        </div>
+        <table className="mt-2 w-full text-sm">
+          <thead className="border-b border-vt-line text-[12px] uppercase tracking-wide text-[#8a8a8a]">
+            <tr>
+              <th className="px-5 py-2 text-left">Usuario</th>
+              {thSort('projects', 'Proyectos')}
+              <th className="px-3 py-2 text-right">Cámaras</th>
+              {thSort('accesos30', 'Accesos 30 d')}
+              <th className="px-3 py-2 text-right">Abiertos 30 d</th>
+              <th className="px-3 py-2 text-right">PDF 30 d</th>
+              <th className="px-3 py-2 text-right">Excel 30 d</th>
+              {thSort('lastLoginAt', 'Último acceso')}
+            </tr>
+          </thead>
+          <tbody>
+            {users.map((u) => (
+              <tr key={u.id} className={`border-b border-[#f0f0f0] ${u.active ? '' : 'text-slate-400'}`}>
+                <td className="px-5 py-2"><b className="font-title text-[15px] text-vt-ink">{u.name}</b><div className="text-[11.5px] text-[#9a9a9a]">{u.email} · {ROLE_LABEL[u.role]}{u.active ? '' : ' · desactivado'}</div></td>
+                <td className="px-3 text-right font-semibold">{u.projects}</td>
+                <td className="px-3 text-right">{u.cameras}</td>
+                <td className="px-3 text-right">{u.accesos30}</td>
+                <td className="px-3 text-right">{u.abiertos30}</td>
+                <td className="px-3 text-right">{u.informes30}</td>
+                <td className="px-3 text-right">{u.excel30}</td>
+                <td className="px-3 text-right text-[12.5px]">{fmtDate(u.lastLoginAt)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

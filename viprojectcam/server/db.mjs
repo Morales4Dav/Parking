@@ -66,6 +66,16 @@ export function openDb(file) {
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );
+
+    -- Actividad para las estadísticas de uso (accesos, proyectos, informes…)
+    CREATE TABLE IF NOT EXISTS events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id TEXT,
+      kind TEXT NOT NULL,
+      project_id TEXT,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS events_created ON events(created_at);
   `);
   return db;
 }

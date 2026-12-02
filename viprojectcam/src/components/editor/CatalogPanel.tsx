@@ -5,6 +5,7 @@ import { useStore } from '../../store/store';
 import { CATEGORIES_FOR, TYPE_LABEL } from '../ProjectTypes';
 import { mapRef } from '../../lib/mapRef';
 import CameraIcon, { FORM_NAME } from '../CameraIcon';
+import ProductThumb from '../ProductThumb';
 
 /** Filtro de resolución (MP nominales; las térmicas por resolución térmica). */
 const MP_BUCKETS: Record<string, (p: CameraProduct) => boolean> = {
@@ -214,13 +215,18 @@ export default function CatalogPanel({ project, readOnly }: { project: Project; 
                           <button onClick={() => place(p)} title="Colocar en el centro del mapa" className="grid h-7 w-7 shrink-0 place-items-center rounded-md border border-vt-red font-bold text-vt-red hover:bg-vt-soft">+</button>
                         )}
                       </div>
-                      {/* Debajo, lo más relevante */}
-                      <div className="mt-1 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-[#8a8a8a]">
-                        <CameraIcon form={p.form} size={14} className="shrink-0" />
-                        {typeLine(p)}
+                      {/* Debajo, la foto y lo más relevante */}
+                      <div className="mt-1.5 flex gap-2.5">
+                        <ProductThumb p={p} size={46} />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-[#8a8a8a]">
+                            <CameraIcon form={p.form} size={14} className="shrink-0" />
+                            {typeLine(p)}
+                          </div>
+                          <div className="mt-0.5 text-[12.5px] text-vt-ink">{resIrLine(p)}</div>
+                          <div className="text-[12.5px] text-vt-ink">{lensLine(p)}</div>
+                        </div>
                       </div>
-                      <div className="mt-0.5 text-[12.5px] text-vt-ink">{resIrLine(p)}</div>
-                      <div className="text-[12.5px] text-vt-ink">{lensLine(p)}</div>
                       {(p.lpr || !!p.channels?.length || onMap.has(p.id) || !p.active || !!p.specsPending?.length) && (
                         <div className="mt-1.5 flex flex-wrap gap-1">
                           {onMap.has(p.id) && <span className="badge bg-vt-soft !text-[10px] text-vt-red2">En mapa</span>}

@@ -17,6 +17,7 @@ import CameraView3D from './CameraView3D';
 import { BlindCoverChildNote, BlindCoverSection, ChannelsSection, StreetLinks, StreetViewFrame, TerrainInfoBox } from './CameraExtras';
 import { useEffect, useState } from 'react';
 import CameraIcon, { FORM_NAME } from '../CameraIcon';
+import ProductThumb from '../ProductThumb';
 
 type Tab = 'resumen' | 'instalacion' | 'alcance' | 'analitica' | 'canales';
 /** Se recuerda la pestaña al pasar de una cámara a otra. */
@@ -106,9 +107,7 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
       {/* Cabecera: ficha con el borde rojo, como «Producto recomendado» en la web */}
       <div className="card mx-3 mt-3 border-l-4 border-vt-red px-4 py-3.5">
         <div className="flex gap-3">
-          <div className="grid h-14 w-14 shrink-0 place-items-center rounded-lg bg-[#f1f1f1] text-vt-ink" title={FORM_NAME[p.form]}>
-            <CameraIcon form={p.form} size={32} />
-          </div>
+          <span title={FORM_NAME[p.form]}><ProductThumb p={p} size={56} /></span>
           <div className="min-w-0 flex-1">
             <div className="truncate text-xs text-[#8a8a8a]">
               <span className="mr-1 rounded bg-vt-ink px-1.5 py-0.5 font-bold text-white">{cam.label}</span>

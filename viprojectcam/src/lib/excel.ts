@@ -1,3 +1,4 @@
+import { track } from '../api';
 import * as XLSX from 'xlsx';
 import type { CameraProduct, LatLng, PlacedCamera, Project } from '../types';
 import { CATALOG } from '../data/catalog';
@@ -10,6 +11,7 @@ import { dest } from './geo';
  * importar). Hoja 2 «Detalle»: descripción y cámaras del plano.
  */
 export function exportBudgetXlsx(project: Project) {
+  track('excel_material', project.id);
   const lines = budgetLines(project).filter((l) => l.units > 0);
   const pedido = XLSX.utils.aoa_to_sheet([['Producto', 'Cantidad'], ...lines.map((l) => [l.reference, l.units])]);
   pedido['!cols'] = [{ wch: 38 }, { wch: 10 }];

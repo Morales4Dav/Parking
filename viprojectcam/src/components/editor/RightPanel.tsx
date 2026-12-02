@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { track } from '../../api';
 import type { Floor, Project, ProjectType, Wall } from '../../types';
 import { useStore } from '../../store/store';
 import { productFor, refOf } from '../../data/catalog';
@@ -113,6 +114,7 @@ function ProjectPanel({ project, floor, readOnly }: { project: Project; floor: F
   const xlsRef = useRef<HTMLInputElement>(null);
   const [missing, setMissing] = useState<string[]>([]);
   const importCams = async (f: File) => {
+    track('excel_importado', project.id);
     const m = mapRef.current;
     if (!m) return;
     try {

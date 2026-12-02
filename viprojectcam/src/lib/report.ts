@@ -11,6 +11,8 @@ import { budgetLines } from './budget';
 import { mapRef, waitIdle } from './mapRef';
 import { safeName } from './projectFile';
 import visiotechLogo from '../assets/logo-visiotech.svg?raw';
+import { thumbUrl } from '../components/ProductThumb';
+import { track } from '../api';
 
 /** Colores de la web de Visiotech. */
 const RED: [number, number, number] = [202, 24, 26];
@@ -135,6 +137,26 @@ function svgToPng(svg: string, w: number, h: number, scale = 3): Promise<string>
     img.onerror = () => rej(new Error('No se pudo dibujar la vista lateral'));
     img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
   });
+}
+
+/** Foto del producto como JPEG (fondo blanco) para el PDF, o null si no hay o no carga. */
+async function thumbData(p: CameraState['product']): Promise<{ url: string; w: number; h: number } | null> {
+  const src = thumbUrl(p);
+  if (!src) return null;
+  try {
+    const blob = await (await fetch(src)).blob();
+    const bmp = await createImageBitmap(blob);
+    const c = document.createElement('canvas');
+    c.width = bmp.width;
+    c.height = bmp.height;
+    const g = c.getContext('2d')!;
+    g.fillStyle = '#fff';
+    g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(bmp, 0, 0);
+    return { url: c.toDataURL('image/jpeg', 0.9), w: c.width, h: c.height };
+  } catch {
+    return null;
+  }
 }
 
 /* ---------- maquetación ---------- */
@@ -339,9 +361,15 @@ export async function generateReport(project: Project, author: User | undefined,
       doc.setDrawColor(227, 227, 227);
       doc.setFillColor(241, 245, 249);
       doc.roundedRect(X, 32, 34, 28, 2, 2, 'FD');
-      doc.setFontSize(7);
-      doc.setTextColor(148, 163, 184);
-      doc.text('Foto de producto', X + 17, 47, { align: 'center' });
+      const photo = await thumbData(s.product);
+      if (photo) {
+        const r = Math.min(32 / photo.w, 26 / photo.h);
+        doc.addImage(photo.url, 'JPEG', X + 1 + (32 - photo.w * r) / 2, 33 + (26 - photo.h * r) / 2, photo.w * r, photo.h * r);
+      } else {
+        doc.setFontSize(7);
+        doc.setTextColor(148, 163, 184);
+        doc.text('Foto de producto', X + 17, 47, { align: 'center' });
+      }
       doc.setTextColor(...INK);
       y = subTitle(doc, 'Instalación', X + 38, 36);
       kv(doc, [
@@ -416,6 +444,7 @@ export async function generateReport(project: Project, author: User | undefined,
       doc.setTextColor(...INK);
     }
 
+    track('informe_pdf', project.id);
     doc.save(`${safeName(project.name)}_informe.pdf`);
   } finally {
     map.jumpTo({ center: saved.center, zoom: saved.zoom });
