@@ -10,8 +10,13 @@ import { sideViewSvg } from './sideView';
 import { budgetLines } from './budget';
 import { mapRef, waitIdle } from './mapRef';
 import { safeName } from './projectFile';
+import visiotechLogo from '../assets/logo-visiotech.svg?raw';
 
-const NAVY: [number, number, number] = [11, 22, 51];
+/** Colores de la web de Visiotech. */
+const RED: [number, number, number] = [202, 24, 26];
+const INK: [number, number, number] = [77, 77, 77];
+const NAVY = RED; // cabeceras de tabla
+let LOGO: string | null = null;
 const PAGE_W = 297;
 const PAGE_H = 210;
 const f1 = (n: number) => (Number.isFinite(n) ? n.toLocaleString('es-ES', { maximumFractionDigits: 1 }) : '-');
@@ -138,30 +143,45 @@ function fitImage(doc: jsPDF, s: Snapshot, x: number, y: number, maxW: number, m
   const r = Math.min(maxW / s.w, maxH / s.h);
   const w = s.w * r;
   const h = s.h * r;
-  doc.setDrawColor(203, 213, 225);
+  doc.setDrawColor(227, 227, 227);
   doc.rect(x, y, maxW, maxH);
   doc.addImage(s.url, 'JPEG', x + (maxW - w) / 2, y + (maxH - h) / 2, w, h);
 }
 
 function header(doc: jsPDF, project: Project, title: string, page: number, total: number) {
-  doc.setFillColor(...NAVY);
-  doc.rect(0, 0, PAGE_W, 14, 'F');
-  doc.setTextColor(255, 255, 255);
+  // Cabecera blanca con el logo de Visiotech y una línea roja, como la web
+  doc.setFillColor(255, 255, 255);
+  doc.rect(0, 0, PAGE_W, 15, 'F');
+  if (LOGO) doc.addImage(LOGO, 'PNG', 10, 4.5, 32.5, 6.5);
+  doc.setDrawColor(227, 227, 227);
+  doc.line(46, 4, 46, 11.5);
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(10);
-  doc.text('VIPROJECTCAM · Propuesta', 10, 9);
+  doc.setFontSize(10.5);
+  doc.setTextColor(...INK);
+  doc.text('Viproject', 49, 9.4);
+  doc.setTextColor(...RED);
+  doc.text('cam', 49 + doc.getTextWidth('Viproject'), 9.4);
   doc.setFont('helvetica', 'normal');
-  doc.text(`${project.name}  ·  ${title}`, PAGE_W / 2, 9, { align: 'center' });
-  doc.text(`${page} / ${total}`, PAGE_W - 10, 9, { align: 'right' });
-  doc.setTextColor(15, 23, 42);
+  doc.setFontSize(9);
+  doc.setTextColor(...INK);
+  doc.text(`${project.name}  ·  ${title}`, PAGE_W / 2, 9.4, { align: 'center' });
+  doc.setTextColor(140, 140, 140);
+  doc.text(`${page} / ${total}`, PAGE_W - 10, 9.4, { align: 'right' });
+  doc.setFillColor(...RED);
+  doc.rect(0, 15, PAGE_W, 0.9, 'F');
+  // Pie
+  doc.setFontSize(7);
+  doc.setTextColor(150, 150, 150);
+  doc.text('Visiotech · Viprojectcam', PAGE_W - 10, PAGE_H - 3, { align: 'right' });
+  doc.setTextColor(...INK);
 }
 
 function kv(doc: jsPDF, rows: [string, string][], x: number, y: number, w: number, lh = 5.2) {
   doc.setFontSize(8.5);
   for (const [k, v] of rows) {
-    doc.setTextColor(100, 116, 139);
+    doc.setTextColor(140, 140, 140);
     doc.text(k, x, y);
-    doc.setTextColor(15, 23, 42);
+    doc.setTextColor(...INK);
     doc.setFont('helvetica', 'bold');
     doc.text(v, x + w, y, { align: 'right' });
     doc.setFont('helvetica', 'normal');
@@ -173,8 +193,9 @@ function kv(doc: jsPDF, rows: [string, string][], x: number, y: number, w: numbe
 function subTitle(doc: jsPDF, t: string, x: number, y: number) {
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10);
-  doc.setTextColor(15, 23, 42);
-  doc.text(t, x, y);
+  doc.setTextColor(...RED);
+  doc.text(t.toUpperCase(), x, y);
+  doc.setTextColor(...INK);
   doc.setFont('helvetica', 'normal');
   return y + 5;
 }
@@ -198,6 +219,7 @@ export async function generateReport(project: Project, author: User | undefined,
   const total = 2 + states.length;
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
   const date = new Date().toLocaleDateString('es-ES');
+  if (!LOGO) LOGO = await svgToPng(visiotechLogo, 195, 39, 4).catch(() => null);
 
   try {
     /* 1 · Plano general */
@@ -222,9 +244,9 @@ export async function generateReport(project: Project, author: User | undefined,
     doc.setFontSize(8.5);
     for (const s of states.slice(0, 18)) {
       doc.text(`${s.cam.label}  ${refOf(s.product)}`, 216, y);
-      doc.setTextColor(100, 116, 139);
+      doc.setTextColor(140, 140, 140);
       doc.text(CATEGORY_LABEL[s.product.category], 287, y, { align: 'right' });
-      doc.setTextColor(15, 23, 42);
+      doc.setTextColor(...INK);
       y += 4.8;
     }
     if (states.length > 18) { doc.text(`… y ${states.length - 18} más`, 216, y); y += 4.8; }
@@ -250,8 +272,7 @@ export async function generateReport(project: Project, author: User | undefined,
     autoTable(doc, {
       startY: y,
       margin: { left: 10, right: 10 },
-      styles: { fontSize: 7.5, cellPadding: 1.4 },
-      headStyles: { fillColor: NAVY },
+      headStyles: { fillColor: NAVY, textColor: 255, fontStyle: 'bold' }, alternateRowStyles: { fillColor: [246, 246, 246] }, styles: { fontSize: 7.5, cellPadding: 1.4, textColor: INK, lineColor: [227, 227, 227] },
       head: [['Cn', 'Modelo', 'Tipo', 'Ubicación', 'Altura', 'Inclin.', 'Orientación', 'Lente', 'Alcance clave']],
       body: states.map((s) => [
         s.cam.label,
@@ -270,8 +291,7 @@ export async function generateReport(project: Project, author: User | undefined,
     autoTable(doc, {
       startY: y,
       margin: { left: 10, right: 10 },
-      styles: { fontSize: 7.5, cellPadding: 1.4 },
-      headStyles: { fillColor: NAVY },
+      headStyles: { fillColor: NAVY, textColor: 255, fontStyle: 'bold' }, alternateRowStyles: { fillColor: [246, 246, 246] }, styles: { fontSize: 7.5, cellPadding: 1.4, textColor: INK, lineColor: [227, 227, 227] },
       head: [['Categoría', 'Referencia', 'Descripción', 'Cámaras', 'Origen', 'Uds.']],
       body: budgetLines(project).filter((l) => l.units > 0).map((l) => [l.category, l.reference, l.description, l.cameras.join(', '), l.origin, String(l.units)]),
     });
@@ -301,9 +321,9 @@ export async function generateReport(project: Project, author: User | undefined,
       doc.text(`${s.cam.label} · ${refOf(s.product)}`, 10, 23);
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(9);
-      doc.setTextColor(100, 116, 139);
+      doc.setTextColor(140, 140, 140);
       doc.text(`${s.product.brand} · ${CATEGORY_LABEL[s.product.category]}`, 10, 28);
-      doc.setTextColor(15, 23, 42);
+      doc.setTextColor(...INK);
       fitImage(doc, snap, 10, 32, 150, 108);
 
       const o = s.optics;
@@ -316,13 +336,13 @@ export async function generateReport(project: Project, author: User | undefined,
 
       // Columna derecha
       const X = 168, W = 119;
-      doc.setDrawColor(203, 213, 225);
+      doc.setDrawColor(227, 227, 227);
       doc.setFillColor(241, 245, 249);
       doc.roundedRect(X, 32, 34, 28, 2, 2, 'FD');
       doc.setFontSize(7);
       doc.setTextColor(148, 163, 184);
       doc.text('Foto de producto', X + 17, 47, { align: 'center' });
-      doc.setTextColor(15, 23, 42);
+      doc.setTextColor(...INK);
       y = subTitle(doc, 'Instalación', X + 38, 36);
       kv(doc, [
         ['Altura', `${f1(s.cam.heightM)} m`],
@@ -353,7 +373,7 @@ export async function generateReport(project: Project, author: User | undefined,
         doc.setFontSize(7.5);
         doc.setTextColor(180, 83, 9);
         doc.text(doc.splitTextToSize('Criterio Johnson del fabricante (aprox. 3 veces la distancia real de alarma). El alcance con analítica se indicará aparte.', W), X, y + 1);
-        doc.setTextColor(15, 23, 42);
+        doc.setTextColor(...INK);
         y += 10;
       } else {
         y = subTitle(doc, 'Rendimiento DORI · EN 62676-4', X, y + 4);
@@ -388,12 +408,12 @@ export async function generateReport(project: Project, author: User | undefined,
 
       // Pie con la fuente
       doc.setFontSize(7);
-      doc.setTextColor(100, 116, 139);
+      doc.setTextColor(140, 140, 140);
       doc.text(
         `Fuentes: DORI ${SOURCE_LABEL[o.doriSource]} · Ángulo ${SOURCE_LABEL[o.hfovSource]} · Lente ${SOURCE_LABEL[o.lensSource]} · VFOV calculado. Simulación ilustrativa.`,
         10, PAGE_H - 6,
       );
-      doc.setTextColor(15, 23, 42);
+      doc.setTextColor(...INK);
     }
 
     doc.save(`${safeName(project.name)}_informe.pdf`);

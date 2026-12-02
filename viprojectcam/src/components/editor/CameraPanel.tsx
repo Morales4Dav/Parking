@@ -14,13 +14,14 @@ import { THERMAL_RESOLUTIONS, VISIBLE_RESOLUTIONS, defaultGeneric, type GenericS
 import { SENSOR_WIDTH_MM } from '../../lib/optics';
 import TargetSim from './TargetSim';
 import CameraView3D from './CameraView3D';
-import { BlindCoverChildNote, BlindCoverSection, ChannelsSection, StreetLinks, TerrainInfoBox } from './CameraExtras';
+import { BlindCoverChildNote, BlindCoverSection, ChannelsSection, StreetLinks, StreetViewFrame, TerrainInfoBox } from './CameraExtras';
 import { useEffect, useState } from 'react';
 import CameraIcon, { FORM_NAME } from '../CameraIcon';
 
 type Tab = 'resumen' | 'instalacion' | 'alcance' | 'analitica' | 'canales';
 /** Se recuerda la pestaña al pasar de una cámara a otra. */
 let lastTab: Tab = 'resumen';
+let lastView: 'street' | 'sim' = 'street';
 
 const n1 = (n: number) => n.toLocaleString('es-ES', { maximumFractionDigits: 1 });
 
@@ -28,6 +29,8 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
   const { updateCamera, removeCamera } = useStore.getState();
   const project = useOpenProject();
   const [big, setBig] = useState(false);
+  const [viewMode, setViewMode] = useState<'street' | 'sim'>(lastView);
+  const setView = (v: 'street' | 'sim') => { lastView = v; setViewMode(v); };
   const [tab, setTab] = useState<Tab>(lastTab);
   // Lente seleccionada en el mapa (cámaras de varios canales): se abre su pestaña
   const selCh = useStore((st) => (st.selection?.kind === 'camera' && st.selection.id === cam.id ? st.selection.ch ?? null : null));
@@ -45,6 +48,52 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
   const isLpr = p.category === 'lpr';
 
   const typeLabel = `${FORM_NAME[p.form]} · ${p.category === 'termica' ? 'térmica' : p.category === 'ptz' ? 'PTZ' : p.category === 'lpr' ? 'LPR' : 'IP'}`;
+  /** «Lo que ve a X m»: persona y matrícula a la distancia del muñeco (con el zoom al lado si se pide). */
+  const seeSection = (withZoom: boolean) => (
+    <>
+      <Section
+        title={`Lo que ve a ${fmtM(cs.targetDistM)}`}
+        right={
+          cs.obstructed ? (
+            <span className="rounded bg-red-100 px-2 py-0.5 text-xs font-bold text-red-700">Obstruido</span>
+          ) : !cs.inFov ? (
+            <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-600">{cs.outReason === 'zona ciega' ? 'En la zona ciega' : cs.outReason === 'fuera del ángulo' ? 'Fuera del ángulo' : 'Más allá del alcance'}</span>
+          ) : (
+            <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">
+              {cs.level ? DORI_LABEL[cs.level] : 'Sin nivel DORI'} · {Math.round(cs.ppm)} px/m
+            </span>
+          )
+        }
+      >
+        {withZoom && vari && (
+          <div className="mb-3 rounded-lg bg-[#f6f6f6] px-3 py-2">
+            <Slider label="Zoom (focal)" unit="mm" min={p.lens.minMm} max={p.lens.maxMm} step={0.1} value={o.focalMm} disabled={ro} onChange={(v) => up({ focalMm: v })} />
+            <div className="text-[11px] text-slate-500">Mueve el zoom y mira cómo cambia el objetivo a la misma distancia.</div>
+          </div>
+        )}
+        <TargetSim ppm={cs.ppm} inIr={!!p.irM && cs.targetDistM <= p.irM} obstructed={cs.obstructed} outOfView={cs.inFov ? false : cs.outReason === 'zona ciega' ? 'En la zona ciega' : cs.outReason === 'fuera del ángulo' ? 'Fuera del ángulo' : 'Más allá del alcance'} />
+        <input
+          type="range"
+          className="mt-3 w-full accent-[#ca181a]"
+          min={0.5}
+          max={maxTarget}
+          step={0.5}
+          value={Math.min(cs.targetDistM, maxTarget)}
+          disabled={readOnly}
+          onChange={(e) => up({ targetDistanceM: parseFloat(e.target.value) })}
+          aria-label="Distancia del objetivo"
+        />
+        <div className="flex justify-between text-[11px] text-slate-500"><span>0 m</span><span>Arrastra el muñeco en el mapa o aquí</span><span>{maxTarget} m</span></div>
+        <div className={`mt-2 rounded-lg p-2 text-xs ${platePixels(cs.ppm) >= 130 ? 'bg-emerald-50 text-emerald-900' : 'bg-sky-50 text-sky-900'}`}>
+          Matrícula: <b>{Math.round(platePixels(cs.ppm))} px</b> de ancho · {platePixels(cs.ppm) >= 130 ? 'suficiente para lectura automática (≥ 130 px)' : platePixels(cs.ppm) >= 70 ? 'legible a ojo, insuficiente para lectura automática' : 'no legible'}
+          {isLpr ? '. Asistente de carril y ángulos en fase 2.' : '.'}
+        </div>
+        <p className="mt-2 text-[11px] text-slate-500">Se dibuja con los píxeles que caen sobre la persona y la matrícula a esa distancia, aplicando el 70 % de detalle útil de una cámara real (factor de Kell). No incluye movimiento, lluvia ni contraluz, que en la realidad restan.</p>
+      </Section>
+
+    </>
+  );
+
   const showAnalytics = supportsAnalytics(p) && !cam.parentId;
   const showChannels = !!p.channels?.length && !cam.parentId;
   const tabs: [Tab, string][] = [['resumen', 'Resumen'], ['instalacion', 'Instalación'], ['alcance', 'Alcance'], ...(showAnalytics ? [['analitica', 'Analítica'] as [Tab, string]] : []), ...(showChannels ? [['canales', 'Canales'] as [Tab, string]] : [])];
@@ -109,18 +158,35 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
         )}
       </div>
 
+      {seeSection(false)}
+
       {/* Vista desde la cámara */}
       {project && (
         <Section title="Vista desde la cámara" right={<button className="text-xs font-semibold text-vt-red" onClick={() => setBig(true)}>Ampliar</button>}>
-          <CameraView3D cs={cs} floor={floor} project={project} width={318} />
-          <p className="mt-1.5 text-[11px] text-slate-500">
-            Simulación con la posición, altura, inclinación y ángulos de la cámara: el suelo es {project.base === 'mapa' ? 'el satélite o el callejero' : 'el plano'} proyectado{project.base === 'mapa' && project.terrain !== false ? ' con el relieve' : ''}, y los muros con su altura. No es una foto.
-          </p>
+          {project.base === 'mapa' && (
+            <div className="tabs mb-2 !gap-4 text-[14px]">
+              <button className={viewMode === 'street' ? 'tab-on' : 'tab'} onClick={() => setView('street')}>Street View</button>
+              <button className={viewMode === 'sim' ? 'tab-on' : 'tab'} onClick={() => setView('sim')}>Simulada</button>
+            </div>
+          )}
+          {viewMode === 'street' && project.base === 'mapa' ? (
+            <>
+              <StreetViewFrame cam={cam} tiltDeg={o.tiltDeg} height={220} />
+              <p className="mt-1.5 text-[11px] text-slate-500">
+                Foto real de Google Street View más cercana a la cámara, mirando hacia donde apunta ({cardinal(cam.bearingDeg)}). Está tomada a pie de calle, no a la altura de la cámara; puede que no haya foto en zonas sin calles.
+              </p>
+            </>
+          ) : (
+            <>
+              <CameraView3D cs={cs} floor={floor} project={project} width={318} />
+              <p className="mt-1.5 text-[11px] text-slate-500">
+                Simulación con la posición, altura, inclinación y ángulos de la cámara: el suelo es {project.base === 'mapa' ? 'el satélite o el callejero' : 'el plano'} proyectado{project.base === 'mapa' && project.terrain !== false ? ' con el relieve' : ''}, y los muros con su altura. No es una foto.
+              </p>
+            </>
+          )}
           {project.base === 'mapa' && (
             <div className="mt-2">
-              <div className="mb-1 text-[11px] font-semibold text-slate-500">Fotos reales de la calle (otra pestaña)</div>
               <StreetLinks cam={cam} hfovDeg={o.hfovDeg} tiltDeg={o.tiltDeg} />
-              <p className="mt-1 text-[10px] text-slate-400">Fotos tomadas a pie de calle, no a la altura de la cámara.</p>
             </div>
           )}
           {big && (
@@ -131,7 +197,11 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
                   <span className="text-xs text-slate-500">Altura {n1(cam.heightM)} m · inclinación {n1(o.tiltDeg)}° · {cardinal(cam.bearingDeg)}</span>
                   <button className="ml-auto rounded-md border px-2 py-0.5 text-sm" onClick={() => setBig(false)}>Cerrar</button>
                 </div>
-                <CameraView3D cs={cs} floor={floor} project={project} width={Math.min(1000, (typeof window !== 'undefined' ? window.innerWidth : 1000) - 100)} />
+                {viewMode === 'street' && project.base === 'mapa' ? (
+                  <div style={{ width: Math.min(1000, (typeof window !== 'undefined' ? window.innerWidth : 1000) - 100) }}><StreetViewFrame cam={cam} tiltDeg={o.tiltDeg} height={560} /></div>
+                ) : (
+                  <CameraView3D cs={cs} floor={floor} project={project} width={Math.min(1000, (typeof window !== 'undefined' ? window.innerWidth : 1000) - 100)} />
+                )}
               </div>
             </div>
           )}
@@ -258,41 +328,7 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
 
       {current === 'alcance' && (
         <>
-      {/* 3 · Lo que ve la cámara */}
-      <Section
-        title={`Lo que ve a ${fmtM(cs.targetDistM)}`}
-        right={
-          cs.obstructed ? (
-            <span className="rounded bg-red-100 px-2 py-0.5 text-xs font-bold text-red-700">Obstruido</span>
-          ) : !cs.inFov ? (
-            <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-600">{cs.outReason === 'zona ciega' ? 'En la zona ciega' : cs.outReason === 'fuera del ángulo' ? 'Fuera del ángulo' : 'Más allá del alcance'}</span>
-          ) : (
-            <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">
-              {cs.level ? DORI_LABEL[cs.level] : 'Sin nivel DORI'} · {Math.round(cs.ppm)} px/m
-            </span>
-          )
-        }
-      >
-        <TargetSim ppm={cs.ppm} inIr={!!p.irM && cs.targetDistM <= p.irM} obstructed={cs.obstructed} outOfView={cs.inFov ? false : cs.outReason === 'zona ciega' ? 'En la zona ciega' : cs.outReason === 'fuera del ángulo' ? 'Fuera del ángulo' : 'Más allá del alcance'} />
-        <input
-          type="range"
-          className="mt-3 w-full accent-[#ca181a]"
-          min={0.5}
-          max={maxTarget}
-          step={0.5}
-          value={Math.min(cs.targetDistM, maxTarget)}
-          disabled={readOnly}
-          onChange={(e) => up({ targetDistanceM: parseFloat(e.target.value) })}
-          aria-label="Distancia del objetivo"
-        />
-        <div className="flex justify-between text-[11px] text-slate-500"><span>0 m</span><span>Arrastra el muñeco en el mapa o aquí</span><span>{maxTarget} m</span></div>
-        <div className={`mt-2 rounded-lg p-2 text-xs ${platePixels(cs.ppm) >= 130 ? 'bg-emerald-50 text-emerald-900' : 'bg-sky-50 text-sky-900'}`}>
-          Matrícula: <b>{Math.round(platePixels(cs.ppm))} px</b> de ancho · {platePixels(cs.ppm) >= 130 ? 'suficiente para lectura automática (≥ 130 px)' : platePixels(cs.ppm) >= 70 ? 'legible a ojo, insuficiente para lectura automática' : 'no legible'}
-          {isLpr ? '. Asistente de carril y ángulos en fase 2.' : '.'}
-        </div>
-        <p className="mt-2 text-[11px] text-slate-500">Se dibuja con los píxeles que caen sobre la persona y la matrícula a esa distancia, aplicando el 70 % de detalle útil de una cámara real (factor de Kell). No incluye movimiento, lluvia ni contraluz, que en la realidad restan.</p>
-      </Section>
-
+      {seeSection(true)}
       {/* DORI / térmica */}
       {o.isThermal && p.thermal ? (
         <Section title="Alcance térmico" right={<SourceBadge s={p.specsPending?.includes('johnson de ficha') ? 'calculado' : 'ficha'} />}>

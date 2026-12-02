@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import type { Floor, PlacedCamera, Project } from '../../types';
 import { useStore } from '../../store/store';
 import { refOf } from '../../data/catalog';
@@ -248,5 +249,34 @@ export function StreetLinks({ cam, hfovDeg, tiltDeg }: { cam: PlacedCamera; hfov
       <a className="chip" href={mapillary} target="_blank" rel="noreferrer noopener" title="Fotos de calle de Mapillary cerca de la cámara (gratis; cobertura irregular)">Fotos Mapillary ↗</a>
       <a className="chip" href={google} target="_blank" rel="noreferrer noopener" title="Street View de Google en la posición de la cámara, mirando hacia donde apunta">Street View ↗</a>
     </div>
+  );
+}
+
+/**
+ * Street View de Google incrustado (el «Insertar mapa» público de Google Maps: sin clave ni coste) en la
+ * posición de la cámara y mirando hacia donde apunta. Google elige la foto de calle más cercana.
+ */
+export function StreetViewFrame({ cam, tiltDeg, height }: { cam: PlacedCamera; tiltDeg: number; height: number }) {
+  const { lat, lng } = cam.position;
+  const heading = Math.round(normalizeBearing(cam.bearingDeg));
+  const pitch = -Math.round(Math.min(Math.max(tiltDeg, 0) / 2, 12));
+  const want = `https://www.google.com/maps/embed?pb=!6m7!1m6!2m2!1d${lat.toFixed(6)}!2d${lng.toFixed(6)}!3f${heading}!4f${pitch}!5f0.7820865974627469`;
+  // Se recarga cuando dejas de mover la cámara (no en cada grado al girarla)
+  const [src, setSrc] = useState(want);
+  useEffect(() => {
+    const t = setTimeout(() => setSrc(want), 700);
+    return () => clearTimeout(t);
+  }, [want]);
+  return (
+    <iframe
+      key={src}
+      title="Street View"
+      src={src}
+      className="w-full rounded-lg border bg-slate-200"
+      style={{ height }}
+      loading="lazy"
+      referrerPolicy="no-referrer-when-downgrade"
+      allowFullScreen
+    />
   );
 }
