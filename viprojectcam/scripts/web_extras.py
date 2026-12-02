@@ -221,7 +221,57 @@ VIS = lambda a, b, res, sensor='1/2.8"': {
 }
 PTZ_UV42 = {"lens": {"type": "motorizada", "minMm": 6.0, "maxMm": 252.0}, "hfovDeg": {"atMin": 59.47, "atMax": 2.2},
             "vfovDeg": {"atMin": 35.62, "atMax": 1.24}, "resolution": {"mp": 4.0, "w": 2688, "h": 1520}, "sensor": '1/1.8"'}
+def LENS(lens, h, v, res, sensor, dori=None, dmax=None, off=0, kind="segunda", tilt=None):
+    """Una lente de una cámara multidireccional: canal propio que se orienta por separado."""
+    a, b = lens
+    d = {"atMin": dict(zip("DORI", dori))} if dori else None
+    if d and dmax:
+        d["atMax"] = dict(zip("DORI", dmax))
+    return {
+        "kind": kind, "linked": False, "lens": {"type": "varifocal" if b > a else "fija", "minMm": a, "maxMm": b},
+        "hfovDeg": {"atMin": h[0], **({"atMax": h[1]} if len(h) > 1 else {})},
+        "vfovDeg": {"atMin": v[0], **({"atMax": v[1]} if len(v) > 1 else {})},
+        "resolution": {"mp": round(res[0] * res[1] / 1e6, 1), "w": res[0], "h": res[1]}, "sensor": sensor,
+        **({"dori": d} if d else {}), **({"offsetDeg": off} if off else {}), **({"fixedTiltDeg": tilt} if tilt is not None else {}),
+    }
+
+
+def MULTI(n, lens, h, v, res, sensor, dori=None, dmax=None, offsets=None, mp=None, extra=()):
+    """Multidireccional de n lentes iguales: el canal 1 es la lente 1 y el resto, copias repartidas."""
+    offs = offsets or [round(360 / n * i) for i in range(1, n)]
+    one = LENS(lens, h, v, res, sensor, dori, dmax)
+    main = {k: one[k] for k in ("lens", "hfovDeg", "vfovDeg", "resolution", "sensor")}
+    if mp:
+        main["resolution"] = {**main["resolution"], "mp": mp}
+    if dori:
+        main["dori"] = one["dori"]
+    return {"main": main, "channels": [LENS(lens, h, v, res, sensor, dori, dmax, off=o) for o in offs] + list(extra)}
+
+
 CURATED: dict[str, dict] = {
+    # --- Multidireccionales: una lente por canal, cada una se orienta por separado ---
+    "DS-2CD6D44G1-IZS(2.8-8mm)": MULTI(4, (2.8, 8), (102.5, 51.4), (54.6, 28.9), (2688, 1520), '1/3"', (62.2, 24.7, 12.4, 6.2), (117.6, 46.7, 23.5, 11.8)),
+    "DS-2CD6D44G1H-IZS(2.8-12mm)": MULTI(4, (2.8, 12), (102.4, 31.2), (54.7, 17.6), (2688, 1520), '1/3"', (64, 25.4, 12.8, 6.4), (198, 78.6, 39.6, 19.8)),
+    "DS-2CD6D54G2-IZHS(2.8-8mm)": MULTI(4, (2.8, 8), (96.5, 48.9), (69.9, 36.5), (2560, 1920), '1/2.4"', (63.7, 25.3, 12.7, 6.4), (120.5, 47.8, 24.1, 12.1)),
+    # 4 varifocales + 1 lente de 2 mm que mira hacia abajo (debajo de la cámara)
+    "DS-2CD6D55G2-IZHS(2.8-8mm/2mm)": MULTI(4, (2.8, 8), (96.5, 48.9), (69.9, 36.5), (2560, 1920), '1/2.4"', (63.7, 25.3, 12.7, 6.4), (120.5, 47.8, 24.1, 12.1),
+        extra=[LENS((2, 2), (360,), (71.68,), (2560, 1920), '1/2.5"', kind="panoramica", tilt=90)]),
+    "AVI-20C-H5A-4MH": MULTI(4, (3.3, 5.7), (97, 53), (50, 29), (2560, 1440), '1/2.8"', mp=5),
+    "AVI-32C-H5A-4MH-B": MULTI(4, (3.3, 5.7), (106, 58), (55, 32), (3840, 2160), '1/2.8"'),
+    "AVI-24C-H5A-3MH": MULTI(3, (3.3, 5.7), (106, 58), (55, 32), (3840, 2160), '1/2.8"', offsets=[90, 270]),
+    "MS-C5321-FPE": MULTI(4, (3, 9), (92, 40), (67, 30), (2592, 1944), '1/2.8"', (66, 26, 13, 6.5)),
+    "UV-IPC8645EA-ADZKM-I1": MULTI(4, (2.7, 13.5), (103, 22.6), (58, 12.7), (2880, 1620), '1/2.7"'),
+    # --- Panorámicas de empalme: 4 lentes, una sola imagen de 180° (un canal) ---
+    "DS-2CD6944G1-IHSUY(2.8mm)": {"main": {"hfovDeg": {"atMin": 185}, "vfovDeg": {"atMin": 110}, "resolution": {"mp": 16, "w": 4800, "h": 2688}}},
+    "DS-2CD6984G1-IHSUY(2.8mm)": {"main": {"hfovDeg": {"atMin": 185}, "vfovDeg": {"atMin": 100}, "resolution": {"mp": 32, "w": 8160, "h": 3616}}},
+    "UV-IPC8544EA-KM-I1": {"main": {"hfovDeg": {"atMin": 180}, "vfovDeg": {"atMin": 100}, "resolution": {"mp": 16, "w": 4800, "h": 2688}}},
+    # --- Mini PanoVu: 3 lentes panorámicas de 2 mm (360°) + PTZ 2,8–12 mm ---
+    "DS-2DP3D404IWG1-E/36": {
+        "main": {"category": "ptz", "form": "ptz", "lens": {"type": "motorizada", "minMm": 2.8, "maxMm": 12.0},
+                 "hfovDeg": {"atMin": 93.2, "atMax": 48.6}, "vfovDeg": {"atMin": 50.3, "atMax": 27.3},
+                 "resolution": {"mp": 4.0, "w": 2560, "h": 1440}, "sensor": '1/3"', "dori": {"atMin": {"D": 120.8, "O": 47.9, "R": 24.2, "I": 12.1}}},
+        "channels": [LENS((2, 2), (125.3,), (73.2,), (1920, 1080), '1/2.8"', kind="panoramica", off=o) for o in (0, 120, 240)],
+    },
     # PanoVu: 4 lentes panorámicas de 2,8 mm (cada una se orienta aparte) + PTZ 6–216 mm
     "DS-2DP7D436IXG1-LEFY/416(F0)": {
         "main": {"lens": {"type": "motorizada", "minMm": 6.0, "maxMm": 216.0}, "hfovDeg": {"atMin": 59.0, "atMax": 2.0},
@@ -276,7 +326,9 @@ def main(specs_path: str, catalog_path: str):
             p.update(cur.get("main", {}))
             if "main" in cur:
                 p.setdefault("sources", {}).update({"lens": "ficha", "hfov": "ficha"})
-                p["specsPending"] = [x for x in p.get("specsPending", []) if x not in ("ángulo", "lente")]
+                p["specsPending"] = [x for x in p.get("specsPending", []) if x not in ("ángulo", "lente", "DORI", "resolución", "sensor")]
+                if "dori" in cur["main"]:
+                    p["sources"]["dori"] = "ficha"
             if "channels" in cur:
                 if not p.get("channels"):
                     n_ch += 1

@@ -146,6 +146,8 @@ export interface ChannelSpec {
   ptz?: boolean;
   /** Orientación inicial respecto al canal 1 (p. ej. las 4 lentes de una PanoVu: 0/90/180/270°). */
   offsetDeg?: number;
+  /** Inclinación fija (p. ej. 90° para la lente que mira hacia abajo de una multidireccional). */
+  fixedTiltDeg?: number;
   resolution?: { mp: number; w: number; h: number };
   sensor?: string;
   lens?: { type: 'fija' | 'varifocal' | 'motorizada'; minMm: number; maxMm: number };

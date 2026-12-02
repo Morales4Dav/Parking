@@ -67,8 +67,8 @@ export function channelCamera(cam: PlacedCamera, p: CameraProduct, i: number, ma
     heightM: cam.heightM,
     bearingDeg: linked ? cam.bearingDeg : s.bearingDeg ?? (cam.bearingDeg + (ch.offsetDeg ?? 0)) % 360,
     // Si va unida al canal 1 (mismo cuerpo), tiene su misma inclinación
-    tiltAuto: linked ? false : s.tiltAuto,
-    tiltDeg: linked ? mainTiltDeg : s.tiltDeg,
+    tiltAuto: linked || ch.fixedTiltDeg != null ? false : s.tiltAuto,
+    tiltDeg: linked ? mainTiltDeg : ch.fixedTiltDeg ?? s.tiltDeg,
     focalMm: s.focalMm,
     corridor: linked ? cam.corridor : undefined,
     analytics: { choice: 'ninguna' },
@@ -81,5 +81,6 @@ export function channelLabel(p: CameraProduct, i: number) {
   const ch = p.channels![i];
   const l = ch.lens ?? p.lens;
   const lens = l.maxMm > l.minMm ? `${l.minMm}–${l.maxMm} mm` : `${l.minMm} mm`;
-  return `Canal ${i + 2} · ${CHANNEL_KIND_LABEL[ch.kind]} ${lens.replace('.', ',')}`;
+  const what = ch.fixedTiltDeg === 90 ? 'Lente hacia abajo' : ch.kind === 'segunda' ? `Lente ${i + 2}` : CHANNEL_KIND_LABEL[ch.kind];
+  return `Canal ${i + 2} · ${what} ${lens.replace('.', ',')}`;
 }

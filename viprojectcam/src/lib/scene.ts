@@ -235,7 +235,7 @@ export function buildScene(floor: Floor, o: SceneOptions) {
     const opacity = (highlighted ? 0.42 : 0.3) * dim;
     // Canal extra (visible de una bi-espectro, panorámica de un tándem…): sin bandas DORI, para no
     // confundirlo con el canal principal. Relleno suave y contorno discontinuo verde.
-    if (extra.ch != null) {
+    if (extra.ch != null && !extra.full) {
       const lo = o.ciega ? op.blindM : 0;
       if (st.shownM - lo > 0.05) chFill.push(poly(coneRing(cam.position, lo, st.shownM, cam.bearingDeg, op.hfovDeg), { ...props, opacity: dim }));
       chEdge.push(line(coneRing(cam.position, 0, st.shownM, cam.bearingDeg, op.hfovDeg), { ...props, opacity: dim }));
@@ -265,7 +265,7 @@ export function buildScene(floor: Floor, o: SceneOptions) {
         if (z - a0 > 0.05) bands.push(poly(coneRing(cam.position, a0, z, b, h), { ...props, color, opacity }));
       }
     }
-    outlines.push(line(coneRing(cam.position, 0, reach, b, h), { ...props, opacity: dim, selected: highlighted, sub: extra.ch != null }));
+    outlines.push(line(coneRing(cam.position, 0, reach, b, h), { ...props, opacity: dim, selected: highlighted, sub: extra.ch != null && !extra.full }));
     if (op.reachM < op.dori.D - 0.5 && reach >= op.reachM - 0.01) {
       // Alcance de detección que la inclinación no deja aprovechar: contorno discontinuo
       const arc = sectorRing(cam.position, op.dori.D, op.dori.D + 0.001, b - h / 2, b + h / 2).slice(0, -1);
@@ -327,7 +327,10 @@ export function buildScene(floor: Floor, o: SceneOptions) {
     for (const ch of channelStates(st, floor, o.project)) {
       if (ch.hidden) continue;
       channels.push(ch.st);
-      drawCone(ch.st, dim, isSel || focus === cam.id, { owner: cam.id, ch: ch.index });
+      // Lentes iguales de una multidireccional: con sus bandas DORI, como el canal 1
+      const spec = st.product.channels![ch.index];
+      const full = spec.kind === 'segunda' && !spec.linked;
+      drawCone(ch.st, dim, isSel || focus === cam.id, { owner: cam.id, ch: ch.index, ...(full ? { full: true } : {}) });
     }
 
     const reach = st.shownM;
