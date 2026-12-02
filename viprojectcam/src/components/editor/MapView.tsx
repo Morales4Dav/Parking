@@ -99,10 +99,15 @@ function addVectorLayers(map: MlMap) {
   map.addLayer({ id: 'ir', type: 'line', source: 'ir', paint: { 'line-color': '#dc2626', 'line-width': 2, 'line-dasharray': [2, 2], 'line-opacity': ['get', 'opacity'] } });
   map.addLayer({ id: 'targets', type: 'line', source: 'targets', paint: { 'line-color': ['case', ['get', 'obstructed'], '#dc2626', '#1d4ed8'], 'line-width': 2, 'line-dasharray': [2, 1.5] } });
   map.addLayer({
-    id: 'walls', type: 'line', source: 'walls', layout: { 'line-cap': 'round' },
+    id: 'walls-casing', type: 'line', source: 'walls', layout: { 'line-cap': 'round', 'line-join': 'round' },
+    // Borde blanco por debajo para que el muro destaque sobre el satélite y los haces
+    paint: { 'line-color': '#ffffff', 'line-width': ['match', ['get', 'kind'], 'valla', 7, 'columna', 15, 11], 'line-opacity': 0.95 },
+  });
+  map.addLayer({
+    id: 'walls', type: 'line', source: 'walls', layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: {
-      'line-color': ['case', ['get', 'selected'], '#1d4ed8', ['==', ['get', 'kind'], 'valla'], '#475569', '#0f172a'],
-      'line-width': ['match', ['get', 'kind'], 'valla', 3, 'columna', 8, 5],
+      'line-color': ['case', ['get', 'selected'], '#ca181a', ['==', ['get', 'kind'], 'valla'], '#334155', '#111111'],
+      'line-width': ['match', ['get', 'kind'], 'valla', 4, 'columna', 11, 7],
     },
   });
   map.addLayer({ id: 'walls-hit', type: 'line', source: 'walls', paint: { 'line-color': '#000', 'line-opacity': 0, 'line-width': 16 } });
