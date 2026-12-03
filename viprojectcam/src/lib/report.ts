@@ -13,6 +13,7 @@ import { safeName } from './projectFile';
 import visiotechLogo from '../assets/logo-visiotech.svg?raw';
 import { thumbUrl } from '../components/ProductThumb';
 import { track } from '../api';
+import { tr } from '../i18n';
 
 /** Colores de la web de Visiotech. */
 const RED: [number, number, number] = [202, 24, 26];
@@ -164,6 +165,12 @@ async function thumbData(p: CameraState['product']): Promise<{ url: string; w: n
   }
 }
 
+/** autoTable con la cabecera y las celdas traducidas. */
+function autoTableT(doc: jsPDF, opts: Parameters<typeof autoTable>[1]) {
+  const tx = (v: unknown): unknown => (typeof v === 'string' ? tr(v) : Array.isArray(v) ? v.map(tx) : v);
+  autoTable(doc, { ...opts, head: tx(opts.head) as typeof opts.head, body: tx(opts.body) as typeof opts.body });
+}
+
 /* ---------- maquetación ---------- */
 
 function fitImage(doc: jsPDF, s: Snapshot, x: number, y: number, maxW: number, maxH: number) {
@@ -245,6 +252,12 @@ export async function generateReport(project: Project, author: User | undefined,
   const saved = { center: map.getCenter(), zoom: map.getZoom() };
   const total = 2 + states.length;
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+  // Idioma: todo lo que se escribe en el PDF pasa por la traducción (lo no traducido queda en español)
+  const tx = (v: unknown): unknown => (typeof v === 'string' ? tr(v) : Array.isArray(v) ? v.map(tx) : v);
+  const rawText = doc.text.bind(doc);
+  doc.text = ((t: string | string[], ...rest: unknown[]) => (rawText as (...a: unknown[]) => jsPDF)(tx(t), ...rest)) as typeof doc.text;
+  const rawSplit = doc.splitTextToSize.bind(doc);
+  doc.splitTextToSize = ((t: string, ...rest: unknown[]) => (rawSplit as (...a: unknown[]) => string[])(tr(t), ...rest)) as typeof doc.splitTextToSize;
   const date = new Date().toLocaleDateString('es-ES');
   if (!LOGO) LOGO = await svgToPng(visiotechLogo, 195, 39, 4).catch(() => null);
 
@@ -296,7 +309,7 @@ export async function generateReport(project: Project, author: User | undefined,
     doc.addPage();
     header(doc, project, 'Resumen', 2, total);
     y = subTitle(doc, 'Cámaras', 10, 22);
-    autoTable(doc, {
+    autoTableT(doc, {
       startY: y,
       margin: { left: 10, right: 10 },
       headStyles: { fillColor: NAVY, textColor: 255, fontStyle: 'bold' }, alternateRowStyles: { fillColor: [246, 246, 246] }, styles: { fontSize: 7.5, cellPadding: 1.4, textColor: INK, lineColor: [227, 227, 227] },
@@ -315,7 +328,7 @@ export async function generateReport(project: Project, author: User | undefined,
     });
     y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 8;
     y = subTitle(doc, 'Listado de material (sin precios)', 10, y);
-    autoTable(doc, {
+    autoTableT(doc, {
       startY: y,
       margin: { left: 10, right: 10 },
       headStyles: { fillColor: NAVY, textColor: 255, fontStyle: 'bold' }, alternateRowStyles: { fillColor: [246, 246, 246] }, styles: { fontSize: 7.5, cellPadding: 1.4, textColor: INK, lineColor: [227, 227, 227] },

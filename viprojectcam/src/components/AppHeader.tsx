@@ -3,6 +3,7 @@ import { useStore } from '../store/store';
 import Logo from './Logo';
 import UserMenu from './UserMenu';
 import { FeedbackButton } from './Feedback';
+import LangSelect from './LangSelect';
 
 /** Cabecera blanca común (estilo web de Visiotech): logo, contenido central y acciones. */
 export default function AppHeader({ children, right }: { children?: ReactNode; right?: ReactNode }) {
@@ -14,6 +15,7 @@ export default function AppHeader({ children, right }: { children?: ReactNode; r
       {children}
       <div className="ml-auto flex items-center gap-3">
         {right}
+        <LangSelect />
         <FeedbackButton dark={false} />
         <UserMenu />
       </div>

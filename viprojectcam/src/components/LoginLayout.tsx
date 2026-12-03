@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import Logo from './Logo';
+import LangSelect from './LangSelect';
 import SatThumb from './SatThumb';
 import { buildLabel } from '../data/catalog';
 
@@ -8,7 +9,7 @@ export default function LoginLayout({ title, subtitle, children }: { title: stri
   return (
     <div className="flex h-full bg-white">
       <div className="flex w-full max-w-[560px] shrink-0 flex-col overflow-y-auto px-14 py-12">
-        <Logo />
+        <div className="flex items-center justify-between"><Logo /><LangSelect /></div>
         <div className="my-auto py-10">
           <h1 className="font-title text-[38px] font-normal text-vt-ink">{title}</h1>
           <p className="mt-1 text-vt-mute">{subtitle}</p>

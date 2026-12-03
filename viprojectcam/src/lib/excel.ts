@@ -1,3 +1,4 @@
+import { getLang, tr } from '../i18n';
 import { track } from '../api';
 import * as XLSX from 'xlsx';
 import type { CameraProduct, LatLng, PlacedCamera, Project } from '../types';
@@ -13,22 +14,23 @@ import { dest } from './geo';
 export function exportBudgetXlsx(project: Project) {
   track('excel_material', project.id);
   const lines = budgetLines(project).filter((l) => l.units > 0);
-  const pedido = XLSX.utils.aoa_to_sheet([['Producto', 'Cantidad'], ...lines.map((l) => [l.reference, l.units])]);
+  // Idioma: rótulos traducidos (las referencias y lo escrito por el usuario no se tocan)
+  const pedido = XLSX.utils.aoa_to_sheet([[tr('Producto'), tr('Cantidad')], ...lines.map((l) => [l.reference, l.units])]);
   pedido['!cols'] = [{ wch: 38 }, { wch: 10 }];
   const detalle = XLSX.utils.aoa_to_sheet([
-    ['Proyecto', project.name],
-    ['Cliente', project.client ?? ''],
-    ['Fecha', new Date().toLocaleDateString('es-ES')],
+    [tr('Proyecto'), project.name],
+    [tr('Cliente'), project.client ?? ''],
+    [tr('Fecha'), new Date().toLocaleDateString(getLang())],
     [],
-    ['Producto', 'Cantidad', 'Descripción', 'Cámaras en el plano'],
-    ...lines.map((l) => [l.reference, l.units, l.description, l.cameras.join(', ')]),
+    [tr('Producto'), tr('Cantidad'), tr('Descripción'), tr('Cámaras en el plano')],
+    ...lines.map((l) => [l.reference, l.units, tr(l.description), l.cameras.join(', ')]),
     [],
-    ['Precios desactivados: se conectarán a la tarifa diaria (PVD/PVI).'],
+    [tr('Precios desactivados: se conectarán a la tarifa diaria (PVD/PVI).')],
   ]);
   detalle['!cols'] = [{ wch: 38 }, { wch: 10 }, { wch: 56 }, { wch: 22 }];
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, pedido, 'Pedido');
-  XLSX.utils.book_append_sheet(wb, detalle, 'Detalle');
+  XLSX.utils.book_append_sheet(wb, pedido, tr('Pedido').slice(0, 31));
+  XLSX.utils.book_append_sheet(wb, detalle, tr('Detalle').slice(0, 31));
   XLSX.writeFile(wb, `${safeName(project.name)}_material.xlsx`);
 }
 
@@ -59,7 +61,7 @@ export async function readCamerasXlsx(file: File): Promise<ImportRow[]> {
   const out: ImportRow[] = [];
   for (const row of rows) {
     const ref = String(row[0] ?? '').trim();
-    if (!ref || /^(producto|referencia|ref\.?|modelo)$/i.test(ref)) continue;
+    if (!ref || /^(producto|referencia|ref\.?|modelo|product|reference|model|prodotto|riferimento|modello|produto|referência|modelo|produkt|referenz|modell)$/i.test(ref)) continue;
     const q = Number(String(row[1] ?? '1').replace(',', '.'));
     const qty = Number.isFinite(q) && q > 0 ? Math.min(Math.round(q), 200) : 1;
     out.push({ ref, qty, product: findProduct(ref) });
