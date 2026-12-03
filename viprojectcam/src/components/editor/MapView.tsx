@@ -286,10 +286,14 @@ export default function MapView({ project, floor, readOnly }: { project: Project
         map.addSource(id, { type: 'image', url: o.imageUrl, coordinates: coords });
         map.addLayer({ id, type: 'raster', source: id, paint: { 'raster-opacity': o.opacity, 'raster-fade-duration': 0 } }, 'bands');
       } else {
-        src.setCoordinates(coords);
+        // Recortado: imagen nueva
+        if ((src as ImageSource & { url?: string }).url !== o.imageUrl) src.updateImage({ url: o.imageUrl, coordinates: coords });
+        else src.setCoordinates(coords);
         map.setPaintProperty(id, 'raster-opacity', o.opacity);
       }
     }
+    // Orden: el último de la lista queda encima
+    for (const o of floor.overlays) if (map.getLayer(`ov-${o.id}`)) map.moveLayer(`ov-${o.id}`, 'bands');
   }, [map, floor.overlays]);
 
   /* --- borrador de herramientas --- */

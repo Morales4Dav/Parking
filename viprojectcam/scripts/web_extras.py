@@ -343,6 +343,27 @@ def main(specs_path: str, catalog_path: str):
                 p["dori"] = {"atMin": {k: float(v.group(1)) for k, v in dm.items()}, "atMax": {k: float(v.group(2)) for k, v in dm.items()}}
                 p.setdefault("sources", {})["dori"] = "ficha"
             p["switchLens"] = True
+        # ThermTec nueva gama TH-HM3xxX / TH-HM6xxX: la focal va en la referencia (HM325X = 384 px, 25 mm).
+        # La web tiene erratas de focal y ángulo en esta gama: se usan la referencia y el píxel de 12 µm.
+        mt = re.match(r"TH-HM([36])(\d{2})X$", p["id"])
+        if mt:
+            import math
+            w, h = (384, 288) if mt.group(1) == "3" else (640, 512)
+            fmm, pitch = float(mt.group(2)), 12.0
+            ifov = pitch * 1e-6 / (fmm * 1e-3)
+            jc = lambda size, n: int(round(size / (ifov * n)))
+            p["lens"] = {"type": "fija", "minMm": fmm, "maxMm": fmm}
+            p["thermal"] = {"w": w, "h": h, "pitchUm": pitch,
+                            "johnson": {"det": [jc(0.75, 1.5), jc(2.3, 1.5)], "rec": [jc(0.75, 6), jc(2.3, 6)], "ide": [jc(0.75, 12), jc(2.3, 12)]}}
+            p["hfovDeg"] = {"atMin": round(2 * math.degrees(math.atan(w * pitch / 1000 / (2 * fmm))), 1)}
+            p["vfovDeg"] = {"atMin": round(2 * math.degrees(math.atan(h * pitch / 1000 / (2 * fmm))), 1)}
+            p["sensor"] = "VOx 12 µm"
+            p["sources"] = {**p.get("sources", {}), "lens": "ficha", "hfov": "calculado"}
+            p["specsPending"] = ["johnson de ficha"]
+            p["channels"] = [{"kind": "visible", "linked": True, "lens": {"type": "fija", "minMm": 4.0, "maxMm": 4.0},
+                              "resolution": {"mp": 4.0, "w": 2592, "h": 1536}, "sensor": '1/2.8"', "pending": ["lente"]}]
+            if p.get("irM"):
+                p["channels"][0]["irM"] = p["irM"]
         cur = CURATED.get(p["id"])
         if cur:
             p.update(cur.get("main", {}))

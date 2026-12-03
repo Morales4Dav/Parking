@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { track } from '../../api';
 import type { Floor, Project, ProjectType, Wall } from '../../types';
 import { useStore } from '../../store/store';
@@ -6,7 +6,8 @@ import { productFor, refOf } from '../../data/catalog';
 import { PROJECT_TYPES } from '../ProjectTypes';
 import { fileToOverlay } from '../../lib/planUpload';
 import { mapRef } from '../../lib/mapRef';
-import { columnCenter, columnSide, distM, fmtM, makeColumn } from '../../lib/geo';
+import { columnCenter, columnSide, distM, fmtM, imagePxToLatLng, makeColumn, toPos } from '../../lib/geo';
+import type { GeoJSONSource } from 'maplibre-gl';
 import { rulerLength } from '../../lib/scene';
 import CameraPanel from './CameraPanel';
 import { layoutImported, readCamerasXlsx } from '../../lib/excel';
@@ -84,6 +85,88 @@ function WallPanel({ wall, readOnly }: { wall: Wall; readOnly: boolean }) {
   );
 }
 
+/** Recortar un plano (se queda con un rectángulo de la imagen) y elegir cuál queda encima. */
+function CropSection({ overlayId, floor, readOnly }: { overlayId: string; floor: Floor; readOnly: boolean }) {
+  const o = floor.overlays.find((x) => x.id === overlayId)!;
+  const [c, setC] = useState({ l: 0, r: 0, t: 0, b: 0 });
+  const [busy, setBusy] = useState(false);
+  const idx = floor.overlays.findIndex((x) => x.id === o.id);
+  const px = { x0: (c.l / 100) * o.imageW, x1: o.imageW * (1 - c.r / 100), y0: (c.t / 100) * o.imageH, y1: o.imageH * (1 - c.b / 100) };
+  const active = c.l + c.r + c.t + c.b > 0;
+  // Recuadro de lo que se queda, dibujado en el mapa
+  useEffect(() => {
+    const src = mapRef.current?.getSource('draft') as GeoJSONSource | undefined;
+    if (!src) return;
+    if (!active) { src.setData({ type: 'FeatureCollection', features: [] }); return; }
+    const ring = ([[px.x0, px.y0], [px.x1, px.y0], [px.x1, px.y1], [px.x0, px.y1], [px.x0, px.y0]] as [number, number][]).map((q) => toPos(imagePxToLatLng(o, q)));
+    src.setData({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: ring } });
+    return () => { src.setData({ type: 'FeatureCollection', features: [] }); };
+  }, [c, o.anchor, o.rotationDeg, o.metersPerPixel]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const apply = async () => {
+    setBusy(true);
+    try {
+      const img = new Image();
+      img.src = o.imageUrl;
+      await img.decode();
+      const sx = img.naturalWidth / o.imageW;
+      const w = Math.max(1, Math.round(px.x1 - px.x0));
+      const h = Math.max(1, Math.round(px.y1 - px.y0));
+      const cv = document.createElement('canvas');
+      cv.width = Math.round(w * sx);
+      cv.height = Math.round(h * sx);
+      cv.getContext('2d')!.drawImage(img, px.x0 * sx, px.y0 * sx, w * sx, h * sx, 0, 0, cv.width, cv.height);
+      const png = /\.png$/i.test(o.fileName);
+      const cal = o.calibration
+        ? { ...o.calibration, p1: [o.calibration.p1[0] - px.x0, o.calibration.p1[1] - px.y0] as [number, number], p2: [o.calibration.p2[0] - px.x0, o.calibration.p2[1] - px.y0] as [number, number] }
+        : undefined;
+      useStore.getState().updateOverlay(o.id, {
+        imageUrl: cv.toDataURL(png ? 'image/png' : 'image/jpeg', 0.92),
+        anchor: imagePxToLatLng(o, [px.x0, px.y0]),
+        imageW: w,
+        imageH: h,
+        calibration: cal,
+      });
+      setC({ l: 0, r: 0, t: 0, b: 0 });
+      useStore.getState().showToast('Plano recortado');
+    } catch {
+      useStore.getState().showToast('No se pudo recortar el plano');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const move = (dir: -1 | 1) => {
+    const list = [...floor.overlays];
+    const j = idx + dir;
+    if (j < 0 || j >= list.length) return;
+    [list[idx], list[j]] = [list[j], list[idx]];
+    useStore.getState().updateFloor(() => ({ overlays: list }));
+  };
+  return (
+    <Section title="Recortar y superponer">
+      <p className="mb-2 text-xs text-slate-500">Quita lo que no necesitas del plano: el recuadro azul del mapa es lo que se queda. Se mantiene la escala y la calibración.</p>
+      <div className="grid grid-cols-2 gap-x-4">
+        {([['l', 'Izquierda'], ['r', 'Derecha'], ['t', 'Arriba'], ['b', 'Abajo']] as const).map(([k, l]) => (
+          <Slider key={k} label={`Quitar ${l.toLowerCase()}`} unit="%" min={0} max={90} step={1} value={c[k]} disabled={readOnly || busy}
+            onChange={(v) => setC((x) => ({ ...x, [k]: Math.min(v, 95 - (k === 'l' ? x.r : k === 'r' ? x.l : k === 't' ? x.b : x.t)) }))} />
+        ))}
+      </div>
+      <div className="mt-2 flex gap-2">
+        <button className="btn-primary" disabled={readOnly || busy || !active} onClick={apply}>{busy ? 'Recortando…' : 'Aplicar recorte'}</button>
+        {active && <button className="btn-ghost" onClick={() => setC({ l: 0, r: 0, t: 0, b: 0 })}>Cancelar</button>}
+      </div>
+      <p className="mt-1 text-[11px] text-slate-400">El recorte no se puede deshacer: si te equivocas, vuelve a subir el plano.</p>
+      {floor.overlays.length > 1 && (
+        <div className="mt-3 flex items-center gap-2 border-t pt-3 text-sm">
+          <span className="text-slate-600">Orden: {idx === floor.overlays.length - 1 ? 'encima de todos' : idx === 0 ? 'debajo de todos' : `${floor.overlays.length - idx}º desde arriba`}</span>
+          <button className="btn-ghost ml-auto !px-2 !py-1 text-xs" disabled={readOnly || idx === floor.overlays.length - 1} onClick={() => move(1)}>Traer delante</button>
+          <button className="btn-ghost !px-2 !py-1 text-xs" disabled={readOnly || idx === 0} onClick={() => move(-1)}>Enviar detrás</button>
+        </div>
+      )}
+    </Section>
+  );
+}
+
 function OverlayPanel({ overlayId, floor, project, readOnly }: { overlayId: string; floor: Floor; project: Project; readOnly: boolean }) {
   const o = floor.overlays.find((x) => x.id === overlayId)!;
   const { updateOverlay, removeOverlay, setTool, select } = useStore.getState();
@@ -104,6 +187,7 @@ function OverlayPanel({ overlayId, floor, project, readOnly }: { overlayId: stri
           <input type="checkbox" checked={o.locked} disabled={readOnly} onChange={() => updateOverlay(o.id, { locked: !o.locked })} /> Bloquear plano
         </label>
       </Section>
+      <CropSection overlayId={o.id} floor={floor} readOnly={ro} />
       <Section title="2 · Cota real">
         <p className="mb-2 text-xs text-slate-500">Marca dos puntos sobre una cota conocida del plano y escribe la medida real.</p>
         <button className="btn-primary" disabled={ro || tool === 'calibrar'} onClick={() => setTool('calibrar')}>

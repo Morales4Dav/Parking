@@ -30,7 +30,7 @@ interface Snapshot { url: string; w: number; h: number }
 async function captureMap(map: MlMap, project: Project, bounds: [[number, number], [number, number]], focusId: string | null): Promise<Snapshot> {
   const floor = project.floors[0];
   const scene = buildScene(floor, { dori: true, ir: true, ciega: true, sombras: true, analitica: true, focusId, project });
-  for (const k of ['ptzRing', 'bands', 'analytics', 'blind', 'shadows', 'outlines', 'clipped', 'analyticsEdge', 'ir', 'walls', 'rulers', 'rulerEnds', 'targets'] as const) {
+  for (const k of ['ptzRing', 'chFill', 'chEdge', 'bands', 'analytics', 'blind', 'shadows', 'outlines', 'clipped', 'analyticsEdge', 'ir', 'walls', 'rulers', 'rulerEnds', 'targets'] as const) {
     (map.getSource(k) as GeoJSONSource).setData(scene[k]);
   }
   map.fitBounds(bounds, { padding: 60, animate: false, maxZoom: 20.5 });
@@ -38,8 +38,10 @@ async function captureMap(map: MlMap, project: Project, bounds: [[number, number
   await new Promise((r) => requestAnimationFrame(() => r(null)));
 
   const src = map.getCanvas();
-  // marcadores algo mayores que en pantalla: la captura se reduce al maquetar
-  const k = (src.width / map.getContainer().clientWidth) * 1.5;
+  // Posición: píxeles CSS → píxeles del lienzo (dpr). Tamaño: algo mayor que en pantalla, porque la
+  // captura se reduce al maquetar (k). Antes se usaba k también para la posición y los marcadores se descolocaban.
+  const dpr = src.width / map.getContainer().clientWidth;
+  const k = dpr * 1.5;
   const c = document.createElement('canvas');
   c.width = src.width;
   c.height = src.height;
@@ -48,7 +50,9 @@ async function captureMap(map: MlMap, project: Project, bounds: [[number, number
 
   // Marcadores (en el mapa son HTML y no salen en el canvas)
   for (const s of scene.states) {
-    const p = map.project([s.cam.position.lng, s.cam.position.lat]);
+    if (s.cam.parentId) continue; // la térmica del ángulo ciego va en el mismo poste que su principal
+    const p0 = map.project([s.cam.position.lng, s.cam.position.lat]);
+    const p = { x: (p0.x * dpr) / k, y: (p0.y * dpr) / k };
     const dim = focusId && focusId !== s.cam.id;
     g.globalAlpha = dim ? 0.45 : 1;
     g.beginPath();
@@ -64,7 +68,8 @@ async function captureMap(map: MlMap, project: Project, bounds: [[number, number
     g.textBaseline = 'middle';
     g.fillText(s.cam.label.replace(/\D/g, ''), p.x * k, p.y * k + 0.5);
     if (focusId === s.cam.id) {
-      const t = map.project([s.targetPos.lng, s.targetPos.lat]);
+      const t0 = map.project([s.targetPos.lng, s.targetPos.lat]);
+      const t = { x: (t0.x * dpr) / k, y: (t0.y * dpr) / k };
       g.beginPath();
       g.arc(t.x * k, t.y * k, 9 * k, 0, Math.PI * 2);
       g.fillStyle = '#fff';
@@ -80,7 +85,7 @@ async function captureMap(map: MlMap, project: Project, bounds: [[number, number
   for (const m of floor.markups.filter((x) => x.kind === 'regla' && x.points.length === 2)) {
     const a = map.project([m.points[0].lng, m.points[0].lat]);
     const b = map.project([m.points[1].lng, m.points[1].lat]);
-    label(g, `${f1(distM(m.points[0], m.points[1]))} m`, ((a.x + b.x) / 2) * k, ((a.y + b.y) / 2) * k, k);
+    label(g, `${f1(distM(m.points[0], m.points[1]))} m`, ((a.x + b.x) / 2) * dpr, ((a.y + b.y) / 2) * dpr, k);
   }
   // Norte
   g.fillStyle = 'rgba(255,255,255,.9)';
@@ -349,9 +354,14 @@ export async function generateReport(project: Project, author: User | undefined,
       fitImage(doc, snap, 10, 32, 150, 108);
 
       const o = s.optics;
+      // Lo que se ve dibujado en el plano: el alzado y las distancias del informe se ajustan a ello
+      const shown = s.shownM;
+      const clip = (d: number) => Math.min(d, shown);
+      const cut = shown < o.dori.D - 0.5;
+      const cutWhy = s.cam.displayRange ? 'acortado a mano en el plano' : o.farM < o.dori.D ? `limitado por la inclinación (${f1(o.tiltDeg)}°)` : '';
       const svW = 340, svH = 130;
       const sv = await svgToPng(sideViewSvg({
-        heightM: s.cam.heightM, tiltDeg: o.tiltDeg, vfovDeg: o.vfovDeg, dori: o.dori, blindM: o.blindM, farM: o.farM,
+        heightM: s.cam.heightM, tiltDeg: o.tiltDeg, vfovDeg: o.vfovDeg, dori: { I: clip(o.dori.I), R: clip(o.dori.R), O: clip(o.dori.O), D: clip(o.dori.D) }, blindM: o.blindM, farM: Math.min(o.farM, shown),
         usesTilt: o.usesTilt, targetM: s.targetDistM, obstructed: s.obstructed, width: svW, height: svH,
       }), svW, svH);
       doc.addImage(sv, 'PNG', 10, 143, 150, (150 * svH) / svW);
@@ -390,6 +400,13 @@ export async function generateReport(project: Project, author: User | undefined,
       ], X, y, W, 4.6);
 
       if (o.isThermal && s.product.thermal) {
+        if (cut) {
+          doc.setFontSize(7.5);
+          doc.setTextColor(...RED);
+          doc.text(doc.splitTextToSize(`Haz dibujado en el plano hasta ${f1(shown)} m${cutWhy ? ` (${cutWhy})` : ''}.`, W), X, y + 3);
+          doc.setTextColor(...INK);
+          y += 5;
+        }
         y = subTitle(doc, 'Rendimiento térmico · Johnson (persona / vehículo)', X, y + 4);
         const j = s.product.thermal.johnson;
         y = kv(doc, [
@@ -407,13 +424,30 @@ export async function generateReport(project: Project, author: User | undefined,
         y = subTitle(doc, 'Rendimiento DORI · EN 62676-4', X, y + 4);
         doc.setFontSize(8.5);
         for (const k of DORI_ORDER) {
+          const beyond = o.dori[k] > shown + 0.5;
           doc.setFillColor(DORI_COLOR[k]);
           doc.rect(X, y - 2.6, 3, 3, 'F');
           doc.text(`${DORI_LABEL[k]} (${f1(DORI_PPM[k])} px/m)`, X + 5, y);
+          if (beyond) {
+            // Recortado: se pone lo dibujado y, en gris, lo que daría la cámara
+            doc.setTextColor(150, 150, 150);
+            doc.setFontSize(7);
+            doc.text(`(cámara: ${f1(o.dori[k])} m)`, X + W - 16, y, { align: 'right' });
+            doc.setFontSize(8.5);
+            doc.setTextColor(...INK);
+          }
           doc.setFont('helvetica', 'bold');
-          doc.text(`${f1(o.dori[k])} m`, X + W, y, { align: 'right' });
+          doc.text(`${f1(clip(o.dori[k]))} m`, X + W, y, { align: 'right' });
           doc.setFont('helvetica', 'normal');
           y += 4.8;
+        }
+        if (cut) {
+          doc.setFontSize(7.5);
+          doc.setTextColor(...RED);
+          const msg = doc.splitTextToSize(`El haz está dibujado hasta ${f1(shown)} m${cutWhy ? ` (${cutWhy})` : ''}: las distancias de arriba son las del plano; entre paréntesis, el máximo de la cámara.`, W);
+          doc.text(msg, X, y);
+          y += msg.length * 3.4 + 1;
+          doc.setTextColor(...INK);
         }
         y = kv(doc, [['Zona ciega', `${f1(o.blindM)} m`]], X, y, W, 4.8);
         if (s.product.category === 'lpr') y = kv(doc, [['Px de matrícula al objetivo', `${Math.round(platePixels(s.ppm))} px`]], X, y, W, 4.8);

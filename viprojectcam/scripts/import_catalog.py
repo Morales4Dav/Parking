@@ -41,6 +41,7 @@ COLS = ["Visiotech model", "Supplier model", "Category", "Supplier", "odoo statu
 # La marca "oficial" de Visiotech está en Atlas; esto es una aproximación hasta conectarlo.
 BRAND_PREFIXES: list[tuple[str, str, str, str | None]] = [
     ("THERMTEC-", r"SUNCTI", "ThermTec", None),
+    ("TH-", r"SUNCTI", "ThermTec", None),  # nueva gama HM3xxX / HM6xxX
     ("IDS-", r"HIKVISION", "Hikvision", None),
     ("DS-", r"HIKVISION", "Hikvision", None),
     ("AE-", r"HIKVISION", "Hikvision", None),
@@ -71,7 +72,7 @@ NOT_CAMERA = re.compile(
 # Referencias que son soportes, cajas o carcasas aunque la descripción diga otra cosa
 # (p. ej. Hikvision DS-1701ZJ-AC1(OS), descrito como «bullet 4MP 2.8-12mm IP67», es un soporte ATEX).
 NOT_CAMERA_ID = re.compile(r"ZJ|BRACKET|JBOX|J-BOX|MOUNT|HOUSING|SUNSHADE|^MS-A\d|^UV-TR-|^SF-(WB|PB|CB)-", re.I)
-IS_CAMERA = re.compile(r"\b(dome|bullet|turret|ptz|pt|fisheye|thermal|camera|cam|indoorcam|outdoorcam|anpr|lpr|box camera|minidome|speed ?dome|cube|eyeball|multisensor|panoramic|panovu|traffic\w*|bispec|pinhole|tcm|positioning system|people count\w*)\b|360\s*[º°]", re.I)
+IS_CAMERA = re.compile(r"\b(biespectro|dome|bullet|turret|ptz|pt|fisheye|thermal|camera|cam|indoorcam|outdoorcam|anpr|lpr|box camera|minidome|speed ?dome|cube|eyeball|multisensor|panoramic|panovu|traffic\w*|bispec|pinhole|tcm|positioning system|people count\w*)\b|360\s*[º°]", re.I)
 ANALOG = re.compile(r"\b(hd|tvi|cvi|ahd|analog)\b", re.I)
 
 # Resoluciones típicas por MP (estimadas: se marca specsPending)
@@ -98,7 +99,7 @@ def classify(desc: str, model: str):
         return None
     if not IS_CAMERA.search(d):
         return None
-    if re.search(r"thermal|térmic|termic|bispec", desc, re.I) or model.upper().startswith("THERMTEC-"):
+    if re.search(r"thermal|térmic|termic|bispec|biespec", desc, re.I) or re.match(r"(THERMTEC|TH)-", model.upper()):
         return "termica"
     if re.search(r"\b(anpr|lpr|traffic\w*|tcm)\b", desc, re.I):
         return "lpr"
