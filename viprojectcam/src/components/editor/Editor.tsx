@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { planThumb } from '../../lib/planThumb';
 import { useStore, useCurrentUser, useOpenProject, canEdit } from '../../store/store';
 import AppHeader, { ProjectSteps } from '../AppHeader';
 import { TYPE_LABEL } from '../ProjectTypes';
@@ -21,6 +22,16 @@ export default function Editor() {
   const saveLabel = !SERVER_MODE ? 'Guardado' : saveState === 'guardando' ? 'Guardando…' : saveState === 'error' ? 'Sin guardar' : 'Guardado';
   const floor = project.floors[0];
   const budgetCount = budgetLines(project).length;
+
+  // Miniatura del plano para la tarjeta del proyecto (proyectos sobre plano del cliente)
+  const ov = floor.overlays[0];
+  const thumbKey = ov ? `${ov.id}:${ov.imageUrl.length}` : undefined;
+  useEffect(() => {
+    if (readOnly || project.base === 'mapa' || !ov || project.thumbKey === thumbKey) return;
+    let alive = true;
+    planThumb(ov.imageUrl).then((t) => { if (alive && t) updateProject(project.id, { thumb: t, thumbKey }); });
+    return () => { alive = false; };
+  }, [thumbKey, project.base]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="flex h-full flex-col">

@@ -19,6 +19,9 @@ if [ -f src/data/catalog.local.json ]; then
 else
   echo "Aviso: no hay src/data/catalog.local.json; el servidor usará el catálogo de prueba." >&2
 fi
+if [ -f src/data/nvr.local.json ]; then
+  cp src/data/nvr.local.json "$TMP/viprojectcam/data/nvr.json"
+fi
 if [ -d src/data/thumbs.local ]; then
   mkdir -p "$TMP/viprojectcam/data/thumbs"
   cp src/data/thumbs.local/* "$TMP/viprojectcam/data/thumbs/" 2>/dev/null || true

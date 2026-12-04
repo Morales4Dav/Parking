@@ -52,6 +52,14 @@ export const productSummary = (p: CameraProduct) =>
     .filter(Boolean)
     .join(' · ');
 
+const isPtz = (p: CameraProduct) => p.category === 'ptz' || p.form === 'ptz';
+/** Aumentos de una PTZ: los de la descripción («25x»); si no, máx/mín de la focal. */
+const zoomOf = (p: CameraProduct): number | undefined => {
+  const m = /(?:^|[^\d.])(\d{1,2})\s?[xX](?![\d])/.exec(p.description ?? '');
+  if (m) return Number(m[1]);
+  return p.lens.maxMm > p.lens.minMm ? Math.round(p.lens.maxMm / p.lens.minMm) : undefined;
+};
+
 export default function CatalogPanel({ project, readOnly }: { project: Project; readOnly: boolean }) {
   const allowed = CATEGORIES_FOR[project.type];
   const [q, setQ] = useState('');
@@ -61,15 +69,25 @@ export default function CatalogPanel({ project, readOnly }: { project: Project; 
   const [irF, setIrF] = useState<number>(0);
   const [formF, setFormF] = useState<CameraProduct['form'] | ''>('');
   const [focalF, setFocalF] = useState<number>(0);
+  /** Lente concreta (visibles fijas: mm) o zoom (PTZ: aumentos). */
+  const [lensMm, setLensMm] = useState<number>(0);
+  const [zoomF, setZoomF] = useState<number>(0);
+  const isPtzView = (cats.length === 1 && cats[0] === 'ptz') || formF === 'ptz';
   const isThermalTab = cats.length === 1 && cats[0] === 'termica';
-  const nFilters = (lensF !== 'all' ? 1 : 0) + (mpF ? 1 : 0) + (irF ? 1 : 0) + (formF ? 1 : 0) + (focalF ? 1 : 0);
-  const clearFilters = () => { setLensF('all'); setMpF(''); setIrF(0); setFormF(''); setFocalF(0); };
-  const setTab = (c: Category | null) => { setCats(c ? [c] : []); setMpF(''); setFocalF(0); if (c === 'termica') { setIrF(0); setFormF(''); } };
+  const nFilters = (lensF !== 'all' ? 1 : 0) + (mpF ? 1 : 0) + (irF ? 1 : 0) + (formF ? 1 : 0) + (focalF ? 1 : 0) + (lensMm ? 1 : 0) + (zoomF ? 1 : 0);
+  const clearFilters = () => { setLensF('all'); setMpF(''); setIrF(0); setFormF(''); setFocalF(0); setLensMm(0); setZoomF(0); };
+  const setTab = (c: Category | null) => { setCats(c ? [c] : []); setMpF(''); setFocalF(0); setLensMm(0); setZoomF(0); if (c === 'termica') { setIrF(0); setFormF(''); } };
   /** Focales de las térmicas del catálogo (para filtrar por lente). */
   const thermalFocals = useMemo(
     () => [...new Set(CATALOG.filter((p) => p.category === 'termica').map((p) => p.lens.minMm))].sort((a, b) => a - b),
     [],
   );
+  /** Focales fijas de las visibles y zooms de las PTZ del catálogo. */
+  const visibleFocals = useMemo(
+    () => [...new Set(CATALOG.filter((p) => p.category !== 'termica' && !isPtz(p) && p.lens.maxMm === p.lens.minMm).map((p) => p.lens.minMm))].sort((a, b) => a - b),
+    [],
+  );
+  const zooms = useMemo(() => [...new Set(CATALOG.filter(isPtz).map(zoomOf).filter((z): z is number => !!z && z > 1))].sort((a, b) => a - b), []);
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [limit, setLimit] = useState<Record<string, number>>({});
   const PAGE = 40;
@@ -85,11 +103,13 @@ export default function CatalogPanel({ project, readOnly }: { project: Project; 
       .filter((p) => !mpF || MP_BUCKETS[mpF](p))
       .filter((p) => !irF || (p.irM ?? 0) >= irF)
       .filter((p) => !formF || p.form === formF)
+      .filter((p) => !lensMm || (!isPtz(p) && p.category !== 'termica' && lensMm >= p.lens.minMm - 0.05 && lensMm <= p.lens.maxMm + 0.05))
+      .filter((p) => !zoomF || (isPtz(p) && zoomOf(p) === zoomF))
       .filter((p) => !focalF || (p.category === 'termica' && focalF >= p.lens.minMm - 0.05 && focalF <= p.lens.maxMm + 0.05))
       .filter((p) => !qq || `${p.id} ${p.manufacturerRef ?? ''} ${p.brand} ${p.family ?? ''} ${p.description ?? ''}`.toLowerCase().includes(qq))
       // En proyectos LPR, primero las que leen matrículas
       .sort((a, b) => (lprFirst ? Number(isLpr(b)) - Number(isLpr(a)) : 0));
-  }, [q, cats, lensF, mpF, irF, formF, focalF, allowed, project.type]);
+  }, [q, cats, lensF, mpF, irF, formF, focalF, lensMm, zoomF, allowed, project.type]);
 
   const place = (p: CameraProduct) => placeId(p.id);
   const placeId = (id: string) => {
@@ -138,6 +158,19 @@ export default function CatalogPanel({ project, readOnly }: { project: Project; 
                   {l === 'all' ? 'Toda lente' : l === 'fija' ? 'Fija' : 'Varifocal'}
                 </button>
               ))}
+            </div>
+            <div className="mt-2 grid grid-cols-1 gap-1.5">
+              {isPtzView ? (
+                <select aria-label="Zoom" className="rounded-lg border border-slate-300 px-2 py-1 text-xs" value={zoomF} onChange={(e) => setZoomF(Number(e.target.value))}>
+                  <option value={0}>Todo zoom</option>
+                  {zooms.map((z) => <option key={z} value={z}>Zoom ×{z}</option>)}
+                </select>
+              ) : (
+                <select aria-label="Tipo de lente" className="rounded-lg border border-slate-300 px-2 py-1 text-xs" value={lensMm} onChange={(e) => setLensMm(Number(e.target.value))}>
+                  <option value={0}>Toda focal</option>
+                  {visibleFocals.map((f) => <option key={f} value={f}>Lente {String(f).replace('.', ',')} mm</option>)}
+                </select>
+              )}
             </div>
             <div className="mt-2 grid grid-cols-2 gap-1.5">
               <select aria-label="Resolución" className="rounded-lg border border-slate-300 px-2 py-1 text-xs" value={mpF} onChange={(e) => setMpF(e.target.value)}>

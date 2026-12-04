@@ -100,6 +100,10 @@ export default function ProjectList() {
                     <button className="relative h-40 w-full" onClick={() => open(p.id)} title="Abrir">
                       {p.base === 'mapa' && p.center ? (
                         <SatThumb lat={p.center.lat} lng={p.center.lng} zoom={Math.min(18, Math.max(15, Math.round(p.center.zoom)))} className="absolute inset-0" />
+                      ) : p.thumb || p.floors?.[0]?.overlays?.[0]?.imageUrl ? (
+                        <div className="absolute inset-0 bg-white">
+                          <img src={p.thumb ?? p.floors[0].overlays[0].imageUrl} alt="" className="h-full w-full object-contain" draggable={false} />
+                        </div>
                       ) : (
                         <div className="absolute inset-0 grid place-items-center bg-[repeating-linear-gradient(0deg,#eef0f2_0_23px,#dfe3e8_23px_24px),repeating-linear-gradient(90deg,transparent_0_23px,#dfe3e8_23px_24px)] text-sm font-semibold text-vt-mute">Plano del cliente</div>
                       )}

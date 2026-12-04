@@ -217,11 +217,14 @@ export interface CameraOptics {
   /** Inclinación efectiva (la automática o la que haya puesto el usuario). */
   tiltDeg: number;
   tiltAuto: boolean;
+  /** Distancia a la que apunta la inclinación automática si no es la de detección (p. ej. la de la analítica). */
+  tiltTargetM?: number;
   isThermal: boolean;
   lensSource: Source;
 }
 
-export function cameraOptics(p: CameraProduct, cam: PlacedCamera): CameraOptics {
+/** `tiltTargetM`: distancia a la que apunta la inclinación automática (por defecto, la de detección). */
+export function cameraOptics(p: CameraProduct, cam: PlacedCamera, tiltTargetM?: number): CameraOptics {
   const { minMm, maxMm } = p.lens;
   const focal = clamp(cam.focalMm ?? minMm, minMm, maxMm);
   const atMin = Math.abs(focal - minMm) < 1e-6;
@@ -271,7 +274,7 @@ export function cameraOptics(p: CameraProduct, cam: PlacedCamera): CameraOptics 
     pxH = isThermal ? p.thermal!.h : p.resolution.h;
   }
   const tiltAuto = usesTilt && cam.tiltAuto !== false;
-  const tiltDeg = !usesTilt ? 0 : tiltAuto ? autoTiltDeg(cam.heightM, vf.deg, dori.D) : cam.tiltDeg ?? 0;
+  const tiltDeg = !usesTilt ? 0 : tiltAuto ? autoTiltDeg(cam.heightM, vf.deg, tiltTargetM ?? dori.D) : cam.tiltDeg ?? 0;
   let blindM = 0;
   let farM = Infinity;
   if (usesTilt) {
@@ -287,13 +290,14 @@ export function cameraOptics(p: CameraProduct, cam: PlacedCamera): CameraOptics 
     pxH,
     dori,
     doriSource,
-    irM: p.irM,
+    irM: p.category === 'termica' ? undefined : p.irM, // la térmica no necesita IR (el IR es del canal visible)
     blindM,
     farM,
     reachM: Math.min(dori.D, farM),
     usesTilt,
     tiltDeg,
     tiltAuto,
+    tiltTargetM,
     isThermal,
     lensSource: p.sources.lens ?? 'ficha',
   };

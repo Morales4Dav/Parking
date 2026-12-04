@@ -40,7 +40,7 @@ export function terrainOptics(cam: PlacedCamera, o: CameraOptics): { optics: Cam
   if (o.usesTilt) {
     let tilt = o.tiltDeg;
     if (o.tiltAuto) {
-      const D = Math.min(o.dori.D, maxM);
+      const D = Math.min(o.tiltTargetM ?? o.dori.D, maxM);
       const drop = eye - interpG(ray, D) - PERSON_HEIGHT_M;
       tilt = Math.max(-30, Math.min(89, (Math.atan(drop / Math.max(D, 1)) * 180) / Math.PI + o.vfovDeg / 2));
     }
@@ -161,8 +161,16 @@ export function cameraState(cam0: PlacedCamera, floor: Floor, project?: ProjectC
   if (!product) return null;
   const cam = cam0.parentId ? coverCamera(cam0, product, floor, project) : cam0;
   let optics = cameraOptics(product, cam);
-  const tr = terrainOn(project) ? terrainOptics(cam, optics) : null;
+  let tr = terrainOn(project) ? terrainOptics(cam, optics) : null;
   if (tr) optics = tr.optics;
+  let analytics = productOverride ? null : analyticsRange(cam, product, optics, project);
+  // Térmica con analítica e inclinación automática: se apunta al alcance de la analítica (no al de Johnson)
+  if (analytics && optics.usesTilt && optics.tiltAuto && analytics.rangeM < optics.dori.D - 0.5) {
+    optics = cameraOptics(product, cam, analytics.rangeM);
+    tr = terrainOn(project) ? terrainOptics(cam, optics) : null;
+    if (tr) optics = tr.optics;
+    analytics = analyticsRange(cam, product, optics, project);
+  }
   const targetDistM = cam.targetDistanceM ?? Math.max(1, Math.min(optics.dori.R, optics.reachM) * 1.2);
   const targetBearing = cam.targetBearingDeg ?? cam.bearingDeg;
   const targetPos = dest(cam.position, targetDistM, targetBearing);
@@ -183,7 +191,7 @@ export function cameraState(cam0: PlacedCamera, floor: Floor, project?: ProjectC
     inFov,
     outReason: inFov ? undefined : off > optics.hfovDeg / 2 + 0.01 ? 'fuera del ángulo' : targetDistM < optics.blindM ? 'zona ciega' : 'más allá del alcance',
     sky: skyInImage(cam, optics, floor),
-    analytics: productOverride ? null : analyticsRange(cam, product, optics, project),
+    analytics,
     terrain: tr?.info ?? null,
     ...shownRange(cam, optics),
   };

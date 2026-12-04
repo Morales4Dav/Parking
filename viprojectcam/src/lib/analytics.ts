@@ -2,6 +2,7 @@ import type { CameraProduct, PlacedCamera, Project } from '../types';
 import { ANALYTICS, analyticsById, type AnalyticsProduct, type AnalyticsRow } from '../data/analytics';
 import type { CameraOptics } from './optics';
 import { PERSON_HEIGHT_M } from './optics';
+import { DAVANTIS_MODELS, davantisKey } from '../data/davantisModels';
 
 /** Analítica integrada en la propia térmica (distancias de su ficha). */
 export const CAMERA_ANALYTICS_ID = 'camara';
@@ -46,7 +47,9 @@ export interface AnalyticsResult {
   /** Fila de la tabla que coincide exactamente con la cámara (si la hay). */
   row?: AnalyticsRow;
   pxRequired?: number;
-  method: 'tabla' | 'criterio-px' | 'manual' | 'camara';
+  method: 'tabla' | 'modelo' | 'criterio-px' | 'manual' | 'camara';
+  /** Modelo del documento oficial de Davantis (si la cámara aparece en él). */
+  model?: { key: string; blindM: number; hfovDeg: number };
   fromProject: boolean;
 }
 
@@ -85,6 +88,18 @@ export function analyticsRange(
   const pitch = t.pitchUm || 17;
   const ratio = vehicleRatio(a);
 
+  // 0) Davantis: documento oficial por modelo de cámara
+  if (a.vendor === 'Davantis') {
+    const key = davantisKey(product.id);
+    const m = key ? DAVANTIS_MODELS[key] : undefined;
+    const v = m ? (a.id === 'davantis-daview-lr' ? m.lr : m.s) : undefined;
+    if (m && v) {
+      return {
+        product: a, rangeM: v[0], reachM: Math.min(v[0], optics.farM), pxRequired: undefined,
+        method: 'modelo', model: { key: key!, blindM: v[1], hfovDeg: m.hfovDeg }, fromProject: r.fromProject,
+      };
+    }
+  }
   // 1) La cámara coincide con una fila de la tabla: dato del fabricante de la analítica
   const row = a.rows.find((x) => Math.abs(x.lensMm - f) <= 0.3 && Math.abs(x.pitchUm - pitch) < 0.5 && x.w === t.w);
   if (row) {

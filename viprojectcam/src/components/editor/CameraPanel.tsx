@@ -72,7 +72,7 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
             <div className="text-[11px] text-slate-500">Mueve el zoom y mira cómo cambia el objetivo a la misma distancia.</div>
           </div>
         )}
-        <TargetSim ppm={cs.ppm} inIr={!!p.irM && cs.targetDistM <= p.irM} obstructed={cs.obstructed} outOfView={cs.inFov ? false : cs.outReason === 'zona ciega' ? 'En la zona ciega' : cs.outReason === 'fuera del ángulo' ? 'Fuera del ángulo' : 'Más allá del alcance'} />
+        <TargetSim ppm={cs.ppm} inIr={p.category === 'termica' || (!!p.irM && cs.targetDistM <= p.irM)} obstructed={cs.obstructed} outOfView={cs.inFov ? false : cs.outReason === 'zona ciega' ? 'En la zona ciega' : cs.outReason === 'fuera del ángulo' ? 'Fuera del ángulo' : 'Más allá del alcance'} />
         <input
           type="range"
           className="mt-3 w-full accent-[#ca181a]"
@@ -148,7 +148,7 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
       <div className="card mx-3 mt-3 grid grid-cols-2 gap-2 px-4 py-4">
         <Kpi label="Resolución" value={p.category === 'termica' && p.thermal ? `Térmica ${p.thermal.w}×${p.thermal.h}` : `${p.resolution.mp} MP · ${p.resolution.w}×${p.resolution.h}`} />
         <Kpi label="Lente" value={vari ? `${n1(o.focalMm)} mm (${p.lens.minMm}–${p.lens.maxMm})` : `${p.lens.minMm} mm fija`} />
-        <Kpi label="Alcance IR" value={p.irM ? `${p.irM} m` : <span className="text-slate-400" title="La ficha no da el alcance IR">sin dato</span>} />
+        <Kpi label="Alcance IR" value={p.category === 'termica' ? <span className="text-slate-400" title="La imagen térmica no necesita infrarrojos">no aplica</span> : p.irM ? `${p.irM} m` : <span className="text-slate-400" title="La ficha no da el alcance IR">sin dato</span>} />
         <Kpi label="Tipo de cámara" value={<span className="flex items-center gap-1.5"><CameraIcon form={p.form} size={16} />{typeLabel}</span>} />
         {vari && (
           <div className="col-span-2 pt-1">
@@ -156,6 +156,30 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
           </div>
         )}
       </div>
+
+      {/* Función de la cámara (DORI): el haz se dibuja hasta ese nivel */}
+      {p.category !== 'termica' && (
+        <div className="card mx-3 mt-3 px-4 py-3">
+          <div className="mb-1.5 text-xs font-semibold uppercase text-slate-500">Función de la cámara</div>
+          <div className="grid grid-cols-5 gap-1">
+            {([[undefined, 'Completo'], ...DORI_ORDER.map((k) => [k, ROLE_SHORT[k]])] as [('D' | 'O' | 'R' | 'I') | undefined, string][]).map(([k, l]) => {
+              const on = k ? cam.displayRange?.level === k : !cam.displayRange;
+              return (
+                <button
+                  key={l}
+                  disabled={ro}
+                  title={k ? `${DORI_LABEL[k]}: ${n1(DORI_PPM[k])} px/m, hasta ${fmtM(o.dori[k], 0)}` : 'Todo el alcance'}
+                  className={`truncate rounded-md border px-1 py-1.5 text-[11px] font-semibold ${on ? 'border-vt-red bg-vt-red text-white' : 'border-slate-300 text-vt-ink hover:border-vt-red'}`}
+                  onClick={() => up({ displayRange: k ? { level: k } : undefined })}
+                >
+                  {l}
+                  {k && <span className="block font-normal opacity-80">{fmtM(o.dori[k], 0)}</span>}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {seeSection(false)}
 
@@ -400,6 +424,8 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
   );
 }
 
+const ROLE_SHORT = { D: 'Detec.', O: 'Observ.', R: 'Recon.', I: 'Ident.' } as const;
+
 function AnalyticsSection({ cs, readOnly, onChange }: {
   cs: NonNullable<ReturnType<typeof cameraState>>;
   readOnly: boolean;
@@ -452,8 +478,12 @@ function AnalyticsSection({ cs, readOnly, onChange }: {
           )}
           {a.product && (
             <p className="text-[11px] text-slate-500">
-              {a.method === 'tabla'
+              {a.method === 'modelo'
+                ? `Dato oficial de Davantis para el modelo ${a.model!.key} (cámara a 4 m; su zona ciega: ${a.model!.blindM} m, apertura ${a.model!.hfovDeg}°).`
+                : a.method === 'tabla'
                 ? `Dato de la tabla de ${a.product.vendor} para esta térmica (${a.row!.lensMm} mm, ${a.row!.w}×${a.row!.h}, ${a.row!.pitchUm} µm).`
+                : a.product.vendor === 'Davantis'
+                ? `Esta cámara no está en el documento de distancias de Davantis: estimación con su criterio para ${t.pitchUm} µm (persona de unos ${Math.round(a.pxRequired!)} px). Confírmalo con Davantis.`
                 : `Esta lente no está en la tabla de ${a.product.vendor}: calculado con su criterio para ${t.pitchUm} µm (persona de 1,8 m con unos ${Math.round(a.pxRequired!)} px de alto) y la focal de esta térmica.`}
               {a.product.conditions ? ` Condiciones: ${a.product.conditions}.` : ''} La zona ciega la calcula la app con la altura y la inclinación.
             </p>

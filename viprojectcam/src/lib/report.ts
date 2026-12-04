@@ -243,14 +243,25 @@ const keyRange = (s: CameraState) =>
 
 /* ---------- informe ---------- */
 
-export async function generateReport(project: Project, author: User | undefined, onProgress?: (msg: string) => void) {
+/** Páginas que se incluyen en el informe (por defecto, todas). */
+export interface ReportPages { general: boolean; resumen: boolean; cams: string[] | 'all' }
+
+export async function generateReport(
+  project: Project, author: User | undefined, onProgress?: (msg: string) => void,
+  opts: { pages?: ReportPages; output?: 'save' | 'blob' } = {},
+): Promise<Blob | undefined> {
+  const pages = opts.pages ?? { general: true, resumen: true, cams: 'all' };
   const map = mapRef.current;
   if (!map) throw new Error('Abre el editor del proyecto para generar el informe');
   const floor = project.floors[0];
   const scene = buildScene(floor, { dori: true, ir: true, ciega: true, sombras: true, analitica: true, project });
   const states = scene.states;
   const saved = { center: map.getCenter(), zoom: map.getZoom() };
-  const total = 2 + states.length;
+  const camStates = pages.cams === 'all' ? states : states.filter((s) => (pages.cams as string[]).includes(s.cam.id));
+  const total = (pages.general ? 1 : 0) + (pages.resumen ? 1 : 0) + camStates.length;
+  if (!total) throw new Error('Elige al menos una página');
+  let pageNo = 0;
+  const nextPage = () => { if (pageNo++ > 0) doc.addPage(); return pageNo; };
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
   // Idioma: todo lo que se escribe en el PDF pasa por la traducción (lo no traducido queda en español)
   const tx = (v: unknown): unknown => (typeof v === 'string' ? tr(v) : Array.isArray(v) ? v.map(tx) : v);
@@ -262,18 +273,20 @@ export async function generateReport(project: Project, author: User | undefined,
   if (!LOGO) LOGO = await svgToPng(visiotechLogo, 195, 39, 4).catch(() => null);
 
   try {
+    let y = 0;
     /* 1 · Plano general */
+    if (pages.general) {
     onProgress?.('Plano general…');
     const all = sceneBounds(states);
     const general = all ? await captureMap(map, project, all, null) : null;
-    header(doc, project, 'Plano general', 1, total);
+    header(doc, project, 'Plano general', nextPage(), total);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(18);
     doc.text(project.name, 10, 25);
     doc.setFont('helvetica', 'normal');
     if (general) fitImage(doc, general, 10, 30, 200, 170);
     else { doc.setFontSize(10); doc.text('Sin cámaras en el plano.', 12, 40); }
-    let y = kv(doc, [
+    y = kv(doc, [
       ['Cliente', project.client ?? '-'],
       ['Dirección', (project.address ?? (project.base === 'plano' ? 'Solo plano' : '-')).slice(0, 40)],
       ['Fecha', date],
@@ -304,10 +317,12 @@ export async function generateReport(project: Project, author: User | undefined,
       y += 4.6;
     }
 
+    }
+
     /* 2 · Resumen */
+    if (pages.resumen) {
     onProgress?.('Resumen…');
-    doc.addPage();
-    header(doc, project, 'Resumen', 2, total);
+    header(doc, project, 'Resumen', nextPage(), total);
     y = subTitle(doc, 'Cámaras', 10, 22);
     autoTableT(doc, {
       startY: y,
@@ -348,14 +363,15 @@ export async function generateReport(project: Project, author: User | undefined,
       }
     }
 
+    }
+
     /* 3 · Una página por cámara */
-    for (let i = 0; i < states.length; i++) {
-      const s = states[i];
-      onProgress?.(`Cámara ${s.cam.label} (${i + 1}/${states.length})…`);
+    for (let i = 0; i < camStates.length; i++) {
+      const s = camStates[i];
+      onProgress?.(`Cámara ${s.cam.label} (${i + 1}/${camStates.length})…`);
       const b = sceneBounds(states, [s.cam.id])!;
       const snap = await captureMap(map, project, b, s.cam.id);
-      doc.addPage();
-      header(doc, project, `${s.cam.label} · ${refOf(s.product)}`, 3 + i, total);
+      header(doc, project, `${s.cam.label} · ${refOf(s.product)}`, nextPage(), total);
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(15);
       doc.text(`${s.cam.label} · ${refOf(s.product)}`, 10, 23);
@@ -408,7 +424,7 @@ export async function generateReport(project: Project, author: User | undefined,
         ['Sensor', s.product.sensor],
         ['Lente', lensOf(s)],
         ['Ángulo horizontal', `${f1(o.hfovDeg)}°`],
-        ['Alcance IR', s.product.irM ? `${s.product.irM} m` : '-'],
+        ['Alcance IR', s.product.irM && s.product.category !== 'termica' ? `${s.product.irM} m` : '-'],
         ['Forma', FORM_LABEL[s.product.form]],
       ], X, y, W, 4.6);
 
@@ -472,7 +488,7 @@ export async function generateReport(project: Project, author: User | undefined,
           ['Analítica', a.product ? `${a.product.vendor} ${a.product.product}` : 'Indicada por el usuario'],
           ['Detección de persona', `${f1(a.reachM)} m${a.reachM < a.rangeM - 0.5 ? ` (recortado por inclinación; ${f1(a.rangeM)} m)` : ''}`],
           ...(a.vehicleM ? ([['Detección de vehículo', `${f1(a.vehicleM)} m`]] as [string, string][]) : []),
-          ['Origen', a.method === 'tabla' ? 'tabla del fabricante de la analítica' : a.method === 'manual' ? 'indicado por el usuario' : `calculado (criterio ${Math.round(a.pxRequired ?? 0)} px de persona)`],
+          ['Origen', a.method === 'modelo' ? `documento oficial de Davantis (${a.model!.key})` : a.method === 'tabla' ? 'tabla del fabricante de la analítica' : a.method === 'manual' ? 'indicado por el usuario' : `calculado (criterio ${Math.round(a.pxRequired ?? 0)} px de persona)`],
         ], X, y, W, 4.6);
       }
       y = subTitle(doc, `Objetivo a ${f1(s.targetDistM)} m`, X, y + 3);
@@ -492,7 +508,9 @@ export async function generateReport(project: Project, author: User | undefined,
     }
 
     track('informe_pdf', project.id);
+    if (opts.output === 'blob') return doc.output('blob');
     doc.save(`${safeName(project.name)}_informe.pdf`);
+    return undefined;
   } finally {
     map.jumpTo({ center: saved.center, zoom: saved.zoom });
     mapRef.refresh?.();

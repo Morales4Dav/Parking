@@ -5,6 +5,8 @@ import AppHeader, { ProjectSteps } from './AppHeader';
 import CameraIcon from './CameraIcon';
 import ProductThumb from './ProductThumb';
 import { CATALOG, refOf } from '../data/catalog';
+import { CODECS, DEFAULT_CODEC, DEFAULT_DAYS, recommendNvr, recordingNeeds } from '../lib/recording';
+import type { Codec } from '../types';
 
 export default function Budget() {
   const project = useOpenProject()!;
@@ -96,13 +98,57 @@ export default function Budget() {
               <h2 className="font-title text-[17px] font-semibold text-vt-ink">Precios</h2>
               <p className="mt-1">Se activarán cuando conectemos la tarifa diaria de Visiotech (PVD / PVI según el cliente).</p>
             </div>
-            <div className="card px-5 py-4 text-sm text-vt-mute">
-              <h2 className="font-title text-[17px] font-semibold text-vt-ink">Grabador y soportes</h2>
-              <p className="mt-1">Próximamente: grabador recomendado según los {ch.total} canales y soportes según el montaje de cada cámara.</p>
-            </div>
+            <RecorderCard />
           </div>
         </div>
       </main>
+    </div>
+  );
+}
+
+/** Grabador recomendado (misma marca que las cámaras) y discos para los días de grabación. */
+function RecorderCard() {
+  const project = useOpenProject()!;
+  const user = useCurrentUser();
+  const editable = canEdit(project, user);
+  const { updateProject } = useStore.getState();
+  const days = project.recording?.days ?? DEFAULT_DAYS;
+  const codec = project.recording?.codec ?? DEFAULT_CODEC;
+  const set = (r: { days?: number; codec?: Codec }) => updateProject(project.id, (p) => ({ recording: { ...(p.recording ?? {}), ...r } }));
+  const picks = recordingNeeds(project, codec).map((n) => recommendNvr(n, days));
+  const fmt = (v: number, d = 1) => v.toLocaleString('es-ES', { maximumFractionDigits: d });
+  return (
+    <div className="card px-5 py-4 text-sm">
+      <h2 className="font-title text-[17px] font-semibold text-vt-ink">Grabador y discos</h2>
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        <label className="text-[12px] text-vt-mute">Días de grabación
+          <input type="number" min={1} max={365} className="input mt-0.5" disabled={!editable} value={days} onChange={(e) => set({ days: Math.max(1, Math.min(365, Number(e.target.value) || DEFAULT_DAYS)) })} />
+        </label>
+        <label className="text-[12px] text-vt-mute">Códec
+          <select className="input mt-0.5" disabled={!editable} value={codec} onChange={(e) => set({ codec: e.target.value as Codec })}>
+            {CODECS.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+        </label>
+      </div>
+      {!picks.length && <p className="mt-3 text-vt-mute">Coloca cámaras en el plano para calcularlo.</p>}
+      {picks.map((k) => (
+        <div key={k.need.brand} className="mt-3 border-t border-vt-line pt-3">
+          <div className="text-[12px] text-vt-mute">{k.need.brand} · {k.need.channels} canal{k.need.channels === 1 ? '' : 'es'} · {fmt(k.need.mbps)} Mbps · {k.need.cams.join(', ')}</div>
+          {k.nvr ? (
+            <>
+              <div className="mt-1 font-title text-[16px] font-semibold text-vt-ink">{k.nvr.id}</div>
+              <div className="text-[12px] text-[#8a8a8a]">{k.nvr.channels} canales{k.nvr.inMbps ? ` · ${k.nvr.inMbps} Mbps de entrada` : ''} · {k.nvr.hdd ?? 1} bahía{(k.nvr.hdd ?? 1) === 1 ? '' : 's'}{k.nvr.hddMaxTB ? ` de hasta ${k.nvr.hddMaxTB} TB` : ''}{k.nvr.poe ? ` · ${k.nvr.poe} PoE` : ''}</div>
+              <div className="mt-1.5 flex justify-between"><span>Disco para {days} días</span><b>{fmt(k.storageTB)} TB → {k.disks!.n} × {k.disks!.sizeTB} TB</b></div>
+            </>
+          ) : (
+            <div className="mt-1 flex justify-between"><span>Disco para {days} días</span><b>{fmt(k.storageTB)} TB</b></div>
+          )}
+          {k.note && <div className="mt-1.5 rounded bg-amber-50 px-2 py-1 text-[11.5px] text-amber-800">{k.note}</div>}
+        </div>
+      ))}
+      <p className="mt-3 text-[11px] leading-snug text-[#8a8a8a]">
+        El más pequeño de la misma marca que cumple canales, ancho de banda y disco (sin precios todavía). Estimación con grabación continua 24 h a 25 fps y actividad media; con detección de movimiento o escenas tranquilas ocupa menos.
+      </p>
     </div>
   );
 }

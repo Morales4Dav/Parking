@@ -127,7 +127,8 @@ const sharesOf = (projectId) =>
 
 function summaryOf(p) {
   const cams = Array.isArray(p.floors) ? p.floors.reduce((n, f) => n + (f.devices?.length ?? 0), 0) : 0;
-  return { client: p.client, type: p.type, base: p.base, address: p.address, cameraCount: cams, createdAt: p.createdAt };
+  return { client: p.client, type: p.type, base: p.base, address: p.address, cameraCount: cams, createdAt: p.createdAt,
+    ...(typeof p.thumb === 'string' && p.thumb.startsWith('data:image/') && p.thumb.length < 200000 ? { thumb: p.thumb } : {}) };
 }
 
 /* ---------------- rutas ---------------- */
@@ -198,6 +199,13 @@ route('GET', /^\/api\/catalog$/, async (req, res) => {
   const etag = `"${st.size}-${st.mtimeMs}"`;
   if (req.headers['if-none-match'] === etag) { res.writeHead(304); return res.end(); }
   send(res, 200, readFileSync(CATALOG_FILE), { ETag: etag, 'Cache-Control': 'private, no-cache' });
+});
+
+// Grabadores (datos internos, como el catálogo)
+const NVR_FILE = join(DATA_DIR, 'nvr.json');
+route('GET', /^\/api\/nvr$/, async (_req, res) => {
+  if (!existsSync(NVR_FILE)) return send(res, 200, []);
+  send(res, 200, readFileSync(NVR_FILE), { 'Cache-Control': 'private, no-cache' });
 });
 
 // Proyectos

@@ -5,3 +5,7 @@ declare module 'virtual:embedded-catalog' {
   const data: unknown[] | null;
   export default data;
 }
+declare module 'virtual:embedded-nvr' {
+  const data: unknown[] | null;
+  export default data;
+}

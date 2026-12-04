@@ -11,12 +11,16 @@ const stamp = new Date().toLocaleString('es-ES', { timeZone: 'Europe/Madrid', da
 
 /** Catálogo embebido: solo en modo local; en modo servidor nunca va dentro del JavaScript público. */
 function embeddedCatalog(server: boolean): Plugin {
-  const local = resolve(__dirname, 'src/data/catalog.local.json');
+  const files: Record<string, string> = {
+    'virtual:embedded-catalog': resolve(__dirname, 'src/data/catalog.local.json'),
+    'virtual:embedded-nvr': resolve(__dirname, 'src/data/nvr.local.json'),
+  };
   return {
     name: 'embedded-catalog',
-    resolveId: (id) => (id === 'virtual:embedded-catalog' ? '\0embedded-catalog' : null),
+    resolveId: (id) => (files[id] ? `\0${id}` : null),
     load: (id) => {
-      if (id !== '\0embedded-catalog') return null;
+      const local = id.startsWith('\0') ? files[id.slice(1)] : undefined;
+      if (!local) return null;
       if (server || !existsSync(local)) return 'export default null;';
       return `export { default } from ${JSON.stringify(local)};`;
     },
