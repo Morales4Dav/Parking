@@ -85,3 +85,13 @@ export function channelLabel(p: CameraProduct, i: number) {
   const what = ch.fixedTiltDeg === 90 ? 'Lente hacia abajo' : ch.kind === 'segunda' ? `Lente ${i + 2}` : CHANNEL_KIND_LABEL[ch.kind];
   return `Canal ${i + 2} · ${what} ${lens.replace('.', ',')}`;
 }
+
+/**
+ * ¿Se oculta en el plano el canal extra `i`? Lo que elija el usuario; si no ha elegido, el canal visible
+ * de una térmica bi-espectro va oculto (lo que interesa en el plano es la térmica).
+ */
+export function channelHidden(cam: PlacedCamera, p: CameraProduct, i: number): boolean {
+  const s = cam.channels?.[i]?.hidden;
+  if (s != null) return s;
+  return p.category === 'termica' && p.channels?.[i]?.kind === 'visible';
+}

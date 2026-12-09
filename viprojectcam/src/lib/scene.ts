@@ -4,7 +4,7 @@ import { analyticsRange, type AnalyticsResult } from './analytics';
 import { productFor } from '../data/catalog';
 import { cameraOptics, doriLevelAt, fractionAbove, ppmAt, DORI_COLOR, PERSON_HEIGHT_M, type CameraOptics } from './optics';
 import { columnCorners, coneRing, dest, distM, isObstructed, obstacleSegments, rayWallDistance, sectorRing, toPos, wallShadow } from './geo';
-import { channelCamera, channelLabel, channelProduct } from './channels';
+import { channelCamera, channelHidden, channelLabel, channelProduct } from './channels';
 import { elevationAt, rayHit, terrainRay, type TerrainRay } from './terrain';
 import { coverTargetM } from './blindCover';
 
@@ -117,7 +117,7 @@ export function channelStates(main: CameraState, floor: Floor, project?: Project
   return p.channels.map((_, i) => {
     const cp = channelProduct(p, i);
     const cc = channelCamera(main.cam, p, i, main.optics.tiltDeg);
-    return { index: i, label: channelLabel(p, i), st: cameraState(cc, floor, project, cp)!, hidden: !!main.cam.channels?.[i]?.hidden };
+    return { index: i, label: channelLabel(p, i), st: cameraState(cc, floor, project, cp)!, hidden: channelHidden(main.cam, p, i) };
   });
 }
 

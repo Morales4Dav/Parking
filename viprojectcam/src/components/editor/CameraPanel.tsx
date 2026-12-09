@@ -4,6 +4,7 @@ import { analyticsById, analyticsLabel } from '../../data/analytics';
 import { compatibleAnalytics, supportsAnalytics } from '../../lib/analytics';
 import { CATEGORY_LABEL, FORM_LABEL, refOf } from '../../data/catalog';
 import { cameraState, terrainOn } from '../../lib/scene';
+import { channelHidden } from '../../lib/channels';
 import {
   DORI_COLOR, DORI_LABEL, DORI_ORDER, DORI_PPM, NIGHT_FACTOR, cardinal, nightRange, normalizeBearing, platePixels,
 } from '../../lib/optics';
@@ -102,6 +103,8 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
   const setTabK = (k: Tab) => { lastTab = k; setTab(k); };
   const anaLabel = cs.analytics ? (cs.analytics.method === 'camara' ? 'Analítica de la cámara' : cs.analytics.product ? `${cs.analytics.product.vendor} ${cs.analytics.product.product}` : 'Analítica') : null;
   const child = floor.devices.find((d) => d.parentId === cam.id);
+  // Térmica bi-espectro: su canal visible
+  const visIdx = p.category === 'termica' ? (p.channels ?? []).findIndex((c) => c.kind === 'visible') : -1;
   return (
     <div className="pb-6">
       {/* Cabecera: ficha con el borde rojo, como «Producto recomendado» en la web */}
@@ -121,6 +124,16 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
             </button>
           )}
         </div>
+        {visIdx >= 0 && !cam.parentId && (
+          <label className="mt-2.5 flex items-center gap-2 rounded-md bg-[#f6f6f6] px-2.5 py-1.5 text-[13px] text-vt-ink" title="Haz del canal visible de la bi-espectro (contorno verde discontinuo)">
+            <input type="checkbox" className="h-4 w-4 accent-[#e30613]" disabled={ro} checked={!channelHidden(cam, p, visIdx)} onChange={(e) => {
+              const list = [...(cam.channels ?? [])];
+              list[visIdx] = { ...list[visIdx], hidden: !e.target.checked };
+              up({ channels: list });
+            }} />
+            Mostrar imagen visible en el plano
+          </label>
+        )}
         <div className="mt-2 flex flex-wrap gap-1.5">
           {!!p.channels?.length && <span className="badge bg-sky-100 text-sky-800">{p.channels.length + 1} CH</span>}
           {child && <span className="badge bg-emerald-100 text-emerald-800">Ángulo ciego cubierto</span>}
