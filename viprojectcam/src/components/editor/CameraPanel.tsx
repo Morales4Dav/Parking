@@ -3,7 +3,7 @@ import { useStore, useOpenProject } from '../../store/store';
 import { analyticsById, analyticsLabel } from '../../data/analytics';
 import { compatibleAnalytics, supportsAnalytics } from '../../lib/analytics';
 import { CATEGORY_LABEL, FORM_LABEL, refOf } from '../../data/catalog';
-import { cameraState } from '../../lib/scene';
+import { cameraState, terrainOn } from '../../lib/scene';
 import {
   DORI_COLOR, DORI_LABEL, DORI_ORDER, DORI_PPM, NIGHT_FACTOR, cardinal, nightRange, normalizeBearing, platePixels,
 } from '../../lib/optics';
@@ -203,7 +203,7 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
             <>
               <CameraView3D cs={cs} floor={floor} project={project} width={318} />
               <p className="mt-1.5 text-[11px] text-slate-500">
-                Simulación con la posición, altura, inclinación y ángulos de la cámara: el suelo es {project.base === 'mapa' ? 'el satélite o el callejero' : 'el plano'} proyectado{project.base === 'mapa' && project.terrain !== false ? ' con el relieve' : ''}, y los muros con su altura. No es una foto.
+                Simulación con la posición, altura, inclinación y ángulos de la cámara: el suelo es {project.base === 'mapa' ? 'el satélite o el callejero' : 'el plano'} proyectado{terrainOn(project) ? ' con el relieve' : ''}, y los muros con su altura. No es una foto.
               </p>
             </>
           )}

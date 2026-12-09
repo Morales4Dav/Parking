@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import maplibregl, { type GeoJSONSource, type ImageSource, type Map as MlMap, type StyleSpecification } from 'maplibre-gl';
 import type { Floor, LatLng, PlacedCamera, Project } from '../../types';
 import { useStore, type Tool } from '../../store/store';
-import { buildScene, rulerLength, type CameraState } from '../../lib/scene';
+import { buildScene, rulerLength, terrainOn, type CameraState } from '../../lib/scene';
 import {
   angleDiff, bearingDeg, columnCenter, columnSide, dest, distM, fmtM, imagePxToLatLng, latLngToImagePx, makeColumn,
   metersPerPixelFromCalibration, overlayCorners, toPos,
@@ -248,17 +248,17 @@ export default function MapView({ project, floor, readOnly }: { project: Project
   const [terrainV, setTerrainV] = useState(terrainVersion());
   useEffect(() => onTerrain(() => setTerrainV(terrainVersion())), []);
   useEffect(() => {
-    if (project.base !== 'mapa' || project.terrain === false) return;
+    if (!terrainOn(project)) return;
     for (const d of floor.devices) {
       const p = productFor(d);
       const reach = p ? Math.max(p.thermal?.johnson.det[0] ?? 0, p.dori?.atMax?.D ?? p.dori?.atMin.D ?? 0, 150) : 150;
       ensureTerrain(d.position, Math.min(reach * 1.3, 3000));
     }
-  }, [floor.devices, project.base, project.terrain]);
+  }, [floor.devices, project.base, project.terrain, project.baseLayer]);
   const scene = useMemo(
     () => buildScene(floor, { dori: layers.dori, ir: layers.ir, ciega: layers.ciega, sombras: layers.sombras, analitica: layers.analitica, selectedId, selectedCh, project }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [floor, layers, selectedId, selectedCh, project.analytics, project.terrain, project.base, terrainV],
+    [floor, layers, selectedId, selectedCh, project.analytics, project.terrain, project.base, project.baseLayer, terrainV],
   );
   useEffect(() => {
     if (!map) return;

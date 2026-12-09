@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Floor, LatLng, Project } from '../../types';
-import type { CameraState } from '../../lib/scene';
+import { terrainOn, type CameraState } from '../../lib/scene';
 import { columnCorners, fmtM, fromLocal, toLocal } from '../../lib/geo';
 import { DORI_COLOR, DORI_LABEL, DORI_ORDER, PERSON_HEIGHT_M } from '../../lib/optics';
 import { elevationAt } from '../../lib/terrain';
@@ -78,7 +78,7 @@ function draw(c: HTMLCanvasElement, cs: CameraState, floor: Floor, project: Proj
   ctx.setTransform(2, 0, 0, 2, 0, 0);
   const { cam, optics: o } = cs;
   const origin = cam.position;
-  const useTerrain = project.base === 'mapa' && project.terrain !== false;
+  const useTerrain = terrainOn(project);
   const g0 = useTerrain ? elevationAt(origin) : null;
   const ground = (x: number, y: number) => {
     if (g0 == null) return 0;

@@ -8,8 +8,9 @@ import { channelCamera, channelLabel, channelProduct } from './channels';
 import { elevationAt, rayHit, terrainRay, type TerrainRay } from './terrain';
 import { coverTargetM } from './blindCover';
 
-type ProjectCtx = Pick<Project, 'analytics'> & Partial<Pick<Project, 'terrain' | 'base'>>;
-const terrainOn = (p?: ProjectCtx) => !!p && p.base === 'mapa' && p.terrain !== false;
+type ProjectCtx = Pick<Project, 'analytics'> & Partial<Pick<Project, 'terrain' | 'base' | 'baseLayer'>>;
+/** El relieve solo cuenta sobre mapa o satélite: con el plano del cliente o en blanco el suelo es llano. */
+export const terrainOn = (p?: ProjectCtx) => !!p && p.base === 'mapa' && p.terrain !== false && (p.baseLayer == null || p.baseLayer === 'mapa' || p.baseLayer === 'satelite');
 
 export interface TerrainInfo {
   /** Altura del suelo al pie de la cámara sobre el nivel del mar (m). */

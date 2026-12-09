@@ -263,7 +263,7 @@ function ProjectPanel({ project, floor, readOnly }: { project: Project; floor: F
         {project.base === 'mapa' && (
           <label className="mt-3 flex items-start gap-2 text-sm" title="Modelo de elevaciones EU-DEM (~25 m): corrige zona ciega y alcance en pendientes y marca lo que tapa una loma">
             <input type="checkbox" className="mt-1" disabled={readOnly} checked={project.terrain !== false} onChange={(e) => updateProject(project.id, { terrain: e.target.checked ? undefined : false })} />
-            <span>Relieve del terreno<span className="block text-[11px] text-slate-500">Altitud, pendientes y lomas que tapan la visión. Sin él, suelo llano.</span></span>
+            <span>Relieve del terreno<span className="block text-[11px] text-slate-500">{project.baseLayer === 'plano' || project.baseLayer === 'blanco' ? 'Solo se aplica con fondo «Mapa» o «Satélite»: con «Plano» o «En blanco», suelo llano.' : 'Altitud, pendientes y lomas que tapan la visión. Sin él, suelo llano.'}</span></span>
           </label>
         )}
       </Section>

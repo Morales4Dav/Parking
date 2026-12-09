@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { Floor, PlacedCamera, Project } from '../../types';
 import { useStore } from '../../store/store';
 import { refOf } from '../../data/catalog';
-import { channelStates, cameraState, type CameraState } from '../../lib/scene';
+import { channelStates, cameraState, terrainOn, type CameraState } from '../../lib/scene';
 import { DORI_COLOR, DORI_LABEL, DORI_ORDER, cardinal, normalizeBearing } from '../../lib/optics';
 import { fmtM } from '../../lib/geo';
 import { coverTargetM } from '../../lib/blindCover';
@@ -169,6 +169,7 @@ export function BlindCoverChildNote({ cam, floor }: { cam: PlacedCamera; floor: 
 export function TerrainInfoBox({ cs, project }: { cs: CameraState; project?: Project }) {
   if (!project || project.base !== 'mapa') return null;
   if (project.terrain === false) return <p className="mt-2 text-[11px] text-slate-500">Relieve del terreno desactivado en el proyecto (suelo llano).</p>;
+  if (!terrainOn(project)) return <p className="mt-2 text-[11px] text-slate-500">Con el fondo «Plano» o «En blanco» el suelo se toma llano: el relieve solo se usa con «Mapa» o «Satélite».</p>;
   const t = cs.terrain;
   if (!t) {
     return (
