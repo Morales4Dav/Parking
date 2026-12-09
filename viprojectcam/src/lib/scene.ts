@@ -42,8 +42,14 @@ export function terrainOptics(cam: PlacedCamera, o: CameraOptics): { optics: Cam
     let tilt = o.tiltDeg;
     if (o.tiltAuto) {
       const D = Math.min(o.tiltTargetM ?? o.dori.D, maxM);
-      const drop = eye - interpG(ray, D) - PERSON_HEIGHT_M;
-      tilt = Math.max(-30, Math.min(89, (Math.atan(drop / Math.max(D, 1)) * 180) / Math.PI + o.vfovDeg / 2));
+      // El borde superior de la imagen tiene que pasar por encima de la cabeza de una persona en TODO el
+      // recorrido hasta D (no solo en D): si el terreno baja a lo lejos, el suelo cercano no debe cortar la imagen.
+      let dep = Math.atan((eye - interpG(ray, D) - PERSON_HEIGHT_M) / Math.max(D, 1));
+      for (let k = 0; k < ray.d.length && ray.d[k] < D; k++) {
+        if (ray.d[k] < 3) continue;
+        dep = Math.min(dep, Math.atan((eye - ray.g[k] - PERSON_HEIGHT_M) / ray.d[k]));
+      }
+      tilt = Math.max(-30, Math.min(89, (dep * 180) / Math.PI + o.vfovDeg / 2));
     }
     const lower = tilt + o.vfovDeg / 2;
     const blindM = lower >= 90 ? 0 : Math.min(rayHit(ray, eye, lower), maxM);
