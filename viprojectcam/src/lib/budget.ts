@@ -2,10 +2,12 @@ import type { PlacedCamera, Project } from '../types';
 import { CATEGORY_LABEL, FORM_LABEL, productFor, refOf } from '../data/catalog';
 import { analyticsById } from '../data/analytics';
 import { resolveAnalytics } from './analytics';
+import { MEDIUM_LABEL, NET_KIND_LABEL, netProduct } from '../data/network';
+import { analyzeNetwork } from './network';
 
 /** De momento el presupuesto solo lista cámaras IP (sin soportes, cajas, grabadores ni licencias). */
-export type BudgetCategory = 'Cámaras' | 'Analítica';
-export const BUDGET_CATEGORIES: BudgetCategory[] = ['Cámaras', 'Analítica'];
+export type BudgetCategory = 'Cámaras' | 'Analítica' | 'Comunicaciones';
+export const BUDGET_CATEGORIES: BudgetCategory[] = ['Cámaras', 'Analítica', 'Comunicaciones'];
 
 export interface BudgetLine {
   key: string;
@@ -48,7 +50,7 @@ export function budgetLines(project: Project): BudgetLine[] {
       units: project.budgetUnits?.[key] ?? labels.length,
     };
   });
-  return [...cameraLines, ...analyticsLines(project)];
+  return [...cameraLines, ...analyticsLines(project), ...networkLines(project)];
 }
 
 /** Servidores mínimos que cubren n canales (de mayor a menor). */
@@ -108,4 +110,31 @@ export function recordingChannels(project: Project) {
       extra += productFor(d)?.channels?.length ?? 0;
     }
   return { cams, extra, total: cams + extra };
+}
+
+/** Comunicaciones: equipos por producto (con sus etiquetas) y metros de cable por producto. */
+function networkLines(project: Project): BudgetLine[] {
+  const lines: BudgetLine[] = [];
+  const push = (key: string, ref: string, desc: string, labels: string[], units: number) =>
+    lines.push({ key, category: 'Comunicaciones', reference: ref, description: desc, cameras: labels, origin: 'Del plano', computedUnits: units, units: project.budgetUnits?.[key] ?? units });
+  for (const f of project.floors) {
+    const groups = new Map<string, string[]>();
+    for (const n of f.nodes ?? []) {
+      groups.set(n.productId, [...(groups.get(n.productId) ?? []), n.label]);
+      if (n.antennaId) groups.set(n.antennaId, [...(groups.get(n.antennaId) ?? []), n.label]);
+    }
+    for (const [id, labels] of groups) {
+      const p = netProduct(id);
+      const kind = f.nodes?.find((n) => n.productId === id)?.kind;
+      // Los kits de puente punto a punto traen las dos radios
+      const units = p?.kit2 ? Math.ceil(labels.length / 2) : labels.length;
+      push(`net:${id}`, p?.generic ? `${kind ? NET_KIND_LABEL[kind] : 'Equipo'} (genérico)` : id, p?.name ?? id, labels.sort(), units);
+    }
+    for (const c of analyzeNetwork(project, f).cable) {
+      const p = netProduct(c.productId);
+      const m = Math.ceil(c.meters - 1e-6);
+      push(`net:${c.productId}`, p?.generic ? `${MEDIUM_LABEL[c.medium]} (genérico)` : c.productId, `${p?.name ?? c.productId} · metros (${c.count} ${c.count === 1 ? 'tramo' : 'tramos'}, holgura incluida)`, [], m);
+    }
+  }
+  return lines;
 }

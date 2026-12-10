@@ -3,7 +3,8 @@ import { persist, type PersistStorage, type StorageValue } from 'zustand/middlew
 import { del, get, set } from 'idb-keyval';
 import { syncBlindCovers } from '../lib/blindCover';
 import { productFor } from '../data/catalog';
-import type { BaseKind, Floor, Markup, PlacedCamera, PlanOverlay, Project, ProjectType, User, Wall } from '../types';
+import type { BaseKind, Floor, LinkMedium, Markup, NetKind, NetLink, NetNode, PlacedCamera, PlanOverlay, Project, ProjectType, User, Wall } from '../types';
+import { NET_KIND_PREFIX, genericOf } from '../data/network';
 import { USERS } from '../data/users';
 import { SERVER_MODE } from '../api';
 import type { ServerUser } from '../sync';
@@ -37,9 +38,9 @@ const idbStorage: PersistStorage<unknown> = {
 
 export const uid = (p = 'id') => `${p}-${Math.random().toString(36).slice(2, 9)}${Date.now().toString(36).slice(-3)}`;
 
-export type Tool = 'select' | 'muro' | 'columna' | 'regla' | 'muneco' | 'texto' | 'calibrar';
+export type Tool = 'select' | 'muro' | 'columna' | 'regla' | 'muneco' | 'texto' | 'calibrar' | 'linea' | 'poligono' | 'rectangulo' | 'circulo' | 'nodo' | 'enlace';
 /** `ch`: lente seleccionada de una cámara de varios canales (0 = canal 2). */
-export type Selection = { kind: 'camera' | 'wall' | 'overlay' | 'markup'; id: string; ch?: number } | null;
+export type Selection = { kind: 'camera' | 'wall' | 'overlay' | 'markup' | 'node' | 'link'; id: string; ch?: number } | null;
 export type View = 'proyectos' | 'editor' | 'presupuesto' | 'admin' | 'feedback';
 
 export interface Layers {
@@ -50,6 +51,8 @@ export interface Layers {
   analitica: boolean;
   cableado: boolean;
   etiquetas: boolean;
+  /** Red de comunicaciones (tramos, nodos y haces de radio). Ausente = visible. */
+  red?: boolean;
 }
 
 interface State {
@@ -62,6 +65,10 @@ interface State {
   saveState: 'guardado' | 'guardando' | 'error' | null;
   selection: Selection;
   tool: Tool;
+  /** Qué coloca la herramienta Red y con qué medio une la herramienta Enlace. */
+  netKind: NetKind;
+  linkMedium: LinkMedium;
+  drawColor: string;
   layers: Layers;
   toast: string | null;
 
@@ -84,7 +91,15 @@ interface State {
   updateWall(id: string, patch: Partial<Wall>): void;
   removeWall(id: string): void;
   addMarkup(m: Omit<Markup, 'id'>): string;
+  updateMarkup(id: string, patch: Partial<Markup>): void;
   removeMarkup(id: string): void;
+  addNode(n: Omit<NetNode, 'id' | 'label' | 'productId' | 'heightM'> & Partial<NetNode>): string;
+  updateNode(id: string, patch: Partial<NetNode>): void;
+  removeNode(id: string): void;
+  addLink(l: Omit<NetLink, 'id'>): string;
+  updateLink(id: string, patch: Partial<NetLink>): void;
+  removeLink(id: string): void;
+  setNetTool(t: { netKind?: NetKind; linkMedium?: LinkMedium; drawColor?: string }): void;
   addOverlay(o: Omit<PlanOverlay, 'id'>): string;
   updateOverlay(id: string, patch: Partial<PlanOverlay>): void;
   removeOverlay(id: string): void;
@@ -124,6 +139,9 @@ export const useStore = create<State>()(
         view: 'proyectos',
         selection: null,
         tool: 'select',
+        netKind: 'rack',
+        linkMedium: 'utp',
+        drawColor: '#1d4ed8',
         layers: { dori: true, ir: true, ciega: true, sombras: true, analitica: true, cableado: false, etiquetas: true },
         toast: null,
         saveState: null,
@@ -199,7 +217,7 @@ export const useStore = create<State>()(
           return newId;
         },
         removeCamera: (id) => {
-          floorPatch((f) => ({ devices: f.devices.filter((d) => d.id !== id) }));
+          floorPatch((f) => ({ devices: f.devices.filter((d) => d.id !== id), links: f.links?.filter((l) => l.a !== id && l.b !== id) }));
           setS({ selection: null });
         },
         addWall: (w) => {
@@ -218,6 +236,41 @@ export const useStore = create<State>()(
           floorPatch((f) => ({ markups: [...f.markups, { ...m, id }] }));
           return id;
         },
+        updateMarkup: (id, patch) =>
+          floorPatch((f) => ({ markups: f.markups.map((m) => (m.id === id ? { ...m, ...patch } : m)) })),
+        addNode: (n) => {
+          const id = uid('nd');
+          floorPatch((f) => {
+            const pre = NET_KIND_PREFIX[n.kind];
+            const nums = (f.nodes ?? []).filter((x) => x.kind === n.kind).map((x) => parseInt(x.label.replace(/\D/g, ''), 10) || 0);
+            const last = [...(f.nodes ?? [])].reverse().find((x) => x.kind === n.kind);
+            const node: NetNode = {
+              label: `${pre}${Math.max(0, ...nums) + 1}`,
+              productId: last?.productId ?? genericOf(n.kind),
+              heightM: last?.heightM ?? (n.kind === 'radio' ? 6 : n.kind === 'caja' ? 4 : 1),
+              ...n,
+              id,
+            };
+            return { nodes: [...(f.nodes ?? []), node] };
+          });
+          return id;
+        },
+        updateNode: (id, patch) => floorPatch((f) => ({ nodes: (f.nodes ?? []).map((n) => (n.id === id ? { ...n, ...patch } : n)) })),
+        removeNode: (id) => {
+          floorPatch((f) => ({ nodes: (f.nodes ?? []).filter((n) => n.id !== id), links: (f.links ?? []).filter((l) => l.a !== id && l.b !== id) }));
+          setS({ selection: null });
+        },
+        addLink: (l) => {
+          const id = uid('ln');
+          floorPatch((f) => ({ links: [...(f.links ?? []), { ...l, id }] }));
+          return id;
+        },
+        updateLink: (id, patch) => floorPatch((f) => ({ links: (f.links ?? []).map((l) => (l.id === id ? { ...l, ...patch } : l)) })),
+        removeLink: (id) => {
+          floorPatch((f) => ({ links: (f.links ?? []).filter((l) => l.id !== id) }));
+          setS({ selection: null });
+        },
+        setNetTool: (t) => setS(t),
         removeMarkup: (id) => {
           floorPatch((f) => ({ markups: f.markups.filter((m) => m.id !== id) }));
           setS({ selection: null });
@@ -236,7 +289,7 @@ export const useStore = create<State>()(
 
         select: (selection) => setS({ selection }),
         setTool: (tool) => setS({ tool }),
-        toggleLayer: (k) => setS((s) => ({ layers: { ...s.layers, [k]: !s.layers[k] } })),
+        toggleLayer: (k) => setS((s) => ({ layers: { ...s.layers, [k]: k === 'red' ? s.layers.red === false : !s.layers[k] } })),
         showToast: (toast) => setS({ toast }),
       };
     },

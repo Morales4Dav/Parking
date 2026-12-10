@@ -61,6 +61,9 @@ export interface Floor {
   walls: Wall[];
   devices: PlacedCamera[];
   markups: Markup[];
+  /** Comunicaciones: racks, cajas, switches y radioenlaces, y los tramos entre ellos y las cámaras. */
+  nodes?: NetNode[];
+  links?: NetLink[];
 }
 
 export interface PlanOverlay {
@@ -88,9 +91,41 @@ export interface Wall {
 
 export interface Markup {
   id: string;
-  kind: 'regla' | 'texto';
+  /** regla y texto; dibujo libre: línea, polígono, rectángulo (2 esquinas) y círculo (centro y borde). */
+  kind: 'regla' | 'texto' | 'linea' | 'poligono' | 'rectangulo' | 'circulo';
   points: LatLng[];
   text?: string;
+  color?: string;
+}
+
+/** Nodo de la red de comunicaciones. */
+export type NetKind = 'rack' | 'caja' | 'switch' | 'radio';
+export interface NetNode {
+  id: string;
+  kind: NetKind;
+  label: string;
+  position: LatLng;
+  /** Producto del catálogo de red (data/network.ts); «GEN-…» = genérico, a definir. */
+  productId: string;
+  /** Radio con antena externa (AirMetro550G-B): antena elegida. */
+  antennaId?: string;
+  /** Altura de montaje (mástil o poste), en m. */
+  heightM: number;
+  /** Orientación manual de una radio; si no, apunta sola a su pareja. */
+  bearingDeg?: number;
+  notes?: string;
+}
+
+/** Tramo de comunicaciones entre dos puntos (nodo o cámara). */
+export type LinkMedium = 'utp' | 'fibra' | 'radio';
+export interface NetLink {
+  id: string;
+  a: string;
+  b: string;
+  medium: LinkMedium;
+  productId?: string;
+  /** Holgura del recorrido real del cable sobre la línea recta (%). Por defecto 20. */
+  slackPct?: number;
 }
 
 export interface PlacedCamera {

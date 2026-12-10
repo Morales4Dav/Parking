@@ -3,6 +3,7 @@ import { api, ApiError } from './api';
 import { useStore } from './store/store';
 import { setCatalog } from './data/catalog';
 import { setNvrs, type Nvr } from './data/nvr';
+import { setCustomNetProducts, type NetProduct } from './data/network';
 import { setDirectory } from './data/users';
 
 /**
@@ -44,6 +45,7 @@ export async function boot(user: ServerUser) {
   const catalog = await api<CameraProduct[]>('GET', '/api/catalog');
   setCatalog(catalog);
   setNvrs(await api<Nvr[]>('GET', '/api/nvr').catch(() => []));
+  setCustomNetProducts(await api<NetProduct[]>('GET', '/api/netproducts').catch(() => []));
   await loadDirectory();
   useStore.setState({ currentUserId: user.id, serverUser: user });
   await loadProjects();

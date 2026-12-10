@@ -207,7 +207,7 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
           )}
           {viewMode === 'street' && project.base === 'mapa' ? (
             <>
-              <StreetViewFrame cam={cam} tiltDeg={o.tiltDeg} height={220} />
+              <StreetViewFrame cam={cam} tiltDeg={o.tiltDeg} hfovDeg={o.hfovDeg} height={220} />
               <p className="mt-1.5 text-[11px] text-slate-500">
                 Foto real de Google Street View más cercana a la cámara, mirando hacia donde apunta ({cardinal(cam.bearingDeg)}). Está tomada a pie de calle, no a la altura de la cámara; puede que no haya foto en zonas sin calles.
               </p>
@@ -234,7 +234,7 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
                   <button className="ml-auto rounded-md border px-2 py-0.5 text-sm" onClick={() => setBig(false)}>Cerrar</button>
                 </div>
                 {viewMode === 'street' && project.base === 'mapa' ? (
-                  <div style={{ width: Math.min(1000, (typeof window !== 'undefined' ? window.innerWidth : 1000) - 100) }}><StreetViewFrame cam={cam} tiltDeg={o.tiltDeg} height={560} /></div>
+                  <div style={{ width: Math.min(1000, (typeof window !== 'undefined' ? window.innerWidth : 1000) - 100) }}><StreetViewFrame cam={cam} tiltDeg={o.tiltDeg} hfovDeg={o.hfovDeg} height={560} /></div>
                 ) : (
                   <CameraView3D cs={cs} floor={floor} project={project} width={Math.min(1000, (typeof window !== 'undefined' ? window.innerWidth : 1000) - 100)} />
                 )}

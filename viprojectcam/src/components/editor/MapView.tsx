@@ -1,6 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import maplibregl, { type GeoJSONSource, type ImageSource, type Map as MlMap, type StyleSpecification } from 'maplibre-gl';
-import type { Floor, LatLng, PlacedCamera, Project } from '../../types';
+import type { Floor, LatLng, Markup, NetNode, PlacedCamera, Project } from '../../types';
+import { analyzeNetwork, networkGeo, radioOf, type NetworkReport } from '../../lib/network';
+import { MEDIUM_COLOR, MEDIUM_LABEL, NET_KIND_LABEL, genericOf } from '../../data/network';
+import { shapeGeo, shapeMeasure } from '../../lib/shapes';
 import { useStore, type Tool } from '../../store/store';
 import { buildScene, rulerLength, terrainOn, type CameraState } from '../../lib/scene';
 import {
@@ -56,7 +59,7 @@ const STYLE: StyleSpecification = {
 };
 
 const EMPTY = { type: 'FeatureCollection', features: [] } as GeoJSON.FeatureCollection;
-const SOURCES = ['ptzRing', 'chFill', 'chEdge', 'bands', 'analytics', 'blind', 'shadows', 'outlines', 'clipped', 'analyticsEdge', 'ir', 'walls', 'rulers', 'rulerEnds', 'targets', 'draft'] as const;
+const SOURCES = ['ptzRing', 'chFill', 'chEdge', 'bands', 'analytics', 'blind', 'shadows', 'outlines', 'clipped', 'analyticsEdge', 'ir', 'walls', 'rulers', 'rulerEnds', 'targets', 'draft', 'shapes', 'netLinks', 'netBeams'] as const;
 export const SCENE_SOURCES = ['ptzRing', 'chFill', 'chEdge', 'bands', 'analytics', 'blind', 'shadows', 'outlines', 'clipped', 'analyticsEdge', 'ir', 'walls', 'rulers', 'rulerEnds', 'targets'] as const;
 
 function hatch(color: string, bg: string | null, size = 8, lw = 2) {
@@ -122,6 +125,19 @@ function addVectorLayers(map: MlMap) {
   map.addLayer({ id: 'rulers', type: 'line', source: 'rulers', paint: { 'line-color': ['case', ['get', 'selected'], '#1d4ed8', '#0b1633'], 'line-width': 2, 'line-dasharray': [3, 2] } });
   map.addLayer({ id: 'rulers-hit', type: 'line', source: 'rulers', paint: { 'line-color': '#000', 'line-opacity': 0, 'line-width': 12 } });
   map.addLayer({ id: 'rulerEnds', type: 'circle', source: 'rulerEnds', paint: { 'circle-radius': 4, 'circle-color': '#fff', 'circle-stroke-color': '#0b1633', 'circle-stroke-width': 2 } });
+  // Dibujo libre (línea, polígono, rectángulo, círculo)
+  map.addLayer({ id: 'shapes-fill', type: 'fill', source: 'shapes', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.15 } });
+  map.addLayer({ id: 'shapes-line', type: 'line', source: 'shapes', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': ['case', ['get', 'selected'], 4, 2.5] } });
+  map.addLayer({ id: 'shapes-hit', type: 'line', source: 'shapes', paint: { 'line-color': '#000', 'line-opacity': 0, 'line-width': 14 } });
+  // Red: haces de las radios y tramos (cable continuo, radio discontinuo; en rojo si tienen un error)
+  map.addLayer({ id: 'netBeams', type: 'fill', source: 'netBeams', paint: { 'fill-color': '#7c3aed', 'fill-opacity': ['case', ['get', 'selected'], 0.16, 0.07] } });
+  map.addLayer({ id: 'netBeams-edge', type: 'line', source: 'netBeams', paint: { 'line-color': '#7c3aed', 'line-width': 1, 'line-dasharray': [3, 2], 'line-opacity': 0.6 } });
+  const netColor: maplibregl.ExpressionSpecification = ['case', ['get', 'bad'], '#dc2626', ['match', ['get', 'medium'], 'fibra', MEDIUM_COLOR.fibra, 'radio', MEDIUM_COLOR.radio, MEDIUM_COLOR.utp]];
+  map.addLayer({ id: 'netLinks-casing', type: 'line', source: 'netLinks', layout: { 'line-cap': 'round' }, paint: { 'line-color': '#fff', 'line-width': ['case', ['get', 'selected'], 8, 6], 'line-opacity': 0.9 } });
+  map.addLayer({ id: 'netLinks', type: 'line', source: 'netLinks', filter: ['!=', ['get', 'medium'], 'radio'], layout: { 'line-cap': 'round' }, paint: { 'line-color': netColor, 'line-width': ['case', ['get', 'selected'], 4.5, 3] } });
+  map.addLayer({ id: 'netLinks-radio', type: 'line', source: 'netLinks', filter: ['==', ['get', 'medium'], 'radio'], paint: { 'line-color': netColor, 'line-width': ['case', ['get', 'selected'], 4.5, 3], 'line-dasharray': [2, 1.2] } });
+  map.addLayer({ id: 'netLinks-hit', type: 'line', source: 'netLinks', paint: { 'line-color': '#000', 'line-opacity': 0, 'line-width': 14 } });
+  map.addLayer({ id: 'draft-fill', type: 'fill', source: 'draft', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#1d4ed8', 'fill-opacity': 0.1 } });
   map.addLayer({ id: 'draft', type: 'line', source: 'draft', paint: { 'line-color': '#1d4ed8', 'line-width': 3, 'line-dasharray': [2, 1] } });
 }
 
@@ -137,6 +153,8 @@ interface MarkerSpec {
   onDragEnd?: (p: LatLng) => void;
   onClick?: () => void;
   onDblClick?: () => void;
+  /** No recoge clics (deja pasar el clic y el doble clic al mapa). */
+  inert?: boolean;
 }
 
 function useMarkers(map: MlMap | null, specs: MarkerSpec[]) {
@@ -155,6 +173,7 @@ function useMarkers(map: MlMap | null, specs: MarkerSpec[]) {
         const el = document.createElement('div');
         el.className = 'mk';
         el.innerHTML = s.html;
+        if (s.inert) el.style.pointerEvents = 'none';
         const m = new maplibregl.Marker({ element: el, draggable: !!s.draggable, anchor: s.anchor ?? 'center' }).setLngLat(toPos(s.at) as [number, number]).addTo(map);
         const key = s.key;
         m.on('drag', () => { const ll = m.getLngLat(); latest.current.get(key)?.onDrag?.({ lat: ll.lat, lng: ll.lng }); });
@@ -185,14 +204,45 @@ export default function MapView({ project, floor, readOnly }: { project: Project
   const selection = useStore((s) => s.selection);
   const layers = useStore((s) => s.layers);
   const st = useStore.getState();
-  const [draft, setDraft] = useState<LatLng[]>([]);
+  // El borrador va ligado a la herramienta con la que se empezó: al cambiar de herramienta se empieza de cero
+  const [draftState, setDraftState] = useState<{ tool: Tool; pts: LatLng[] }>({ tool: 'select', pts: [] });
+  const draft = draftState.tool === tool ? draftState.pts : NO_PTS;
+  const setDraft = useCallback((pts: LatLng[]) => setDraftState({ tool: useStore.getState().tool, pts }), []);
+  /** Herramienta Enlace: primer extremo elegido (cámara o nodo). */
+  const [linkStart, setLinkStart] = useState<string | null>(null);
   const [calib, setCalib] = useState<{ overlayId: string; pts: LatLng[]; meters: string } | null>(null);
   const [centerInfo, setCenterInfo] = useState<LatLng>({ lat: project.center?.lat ?? 40.4, lng: project.center?.lng ?? -3.7 });
 
   // Estado vivo para los manejadores del mapa
-  const live = useRef({ tool, floor, selection, readOnly, project, draft, calib });
+  const live = useRef({ tool, floor, selection, readOnly, project, draft, calib, linkStart });
   const snapRef = useRef<(p: LatLng, exceptWall?: string) => LatLng>((p) => p);
-  live.current = { tool, floor, selection, readOnly, project, draft, calib };
+  live.current = { tool, floor, selection, readOnly, project, draft, calib, linkStart };
+
+  /** Enlace: elige un extremo; con el segundo, crea el tramo. */
+  const pickEndpoint = (id: string) => {
+    const s = useStore.getState();
+    const f = live.current.floor;
+    const start = live.current.linkStart;
+    if (!start || start === id) {
+      setLinkStart(id);
+      const ep = f.nodes?.find((n) => n.id === id)?.position ?? f.devices.find((d) => d.id === id)?.position;
+      setDraft(ep ? [ep] : []);
+      return;
+    }
+    const medium = s.linkMedium;
+    const isCam = (x: string) => f.devices.some((d) => d.id === x);
+    const node = (x: string) => f.nodes?.find((n) => n.id === x);
+    if (isCam(start) && isCam(id)) return s.showToast('Dos cámaras no se unen entre sí: une cada una a un switch, una caja o el rack');
+    if (medium === 'radio' && (node(start)?.kind !== 'radio' || node(id)?.kind !== 'radio'))
+      return s.showToast('Un radioenlace une dos equipos Radioenlace: colócalos primero en cada extremo (menú Red)');
+    if ((f.links ?? []).some((l) => (l.a === start && l.b === id) || (l.a === id && l.b === start))) return s.showToast('Esos dos puntos ya están unidos');
+    const prev = [...(f.links ?? [])].reverse().find((l) => l.medium === medium);
+    const lid = s.addLink({ a: start, b: id, medium, productId: medium === 'radio' ? undefined : prev?.productId ?? genericOf(medium) });
+    s.select({ kind: 'link', id: lid });
+    setLinkStart(null);
+    setDraft([]);
+  };
+  linkPick = pickEndpoint;
 
   /* --- crear mapa --- */
   useEffect(() => {
@@ -254,7 +304,11 @@ export default function MapView({ project, floor, readOnly }: { project: Project
       const reach = p ? Math.max(p.thermal?.johnson.det[0] ?? 0, p.dori?.atMax?.D ?? p.dori?.atMin.D ?? 0, 150) : 150;
       ensureTerrain(d.position, Math.min(reach * 1.3, 3000));
     }
-  }, [floor.devices, project.base, project.terrain, project.baseLayer]);
+    for (const n of floor.nodes ?? []) {
+      const r = radioOf(n);
+      if (r) ensureTerrain(n.position, Math.min(r.practicalM, 6000));
+    }
+  }, [floor.devices, floor.nodes, project.base, project.terrain, project.baseLayer]);
   const scene = useMemo(
     () => buildScene(floor, { dori: layers.dori, ir: layers.ir, ciega: layers.ciega, sombras: layers.sombras, analitica: layers.analitica, selectedId, selectedCh, project }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -270,6 +324,17 @@ export default function MapView({ project, floor, readOnly }: { project: Project
     apply();
     mapRef.refresh = apply;
   }, [map, scene]);
+
+  /* --- red de comunicaciones y dibujo libre --- */
+  const net = useMemo(() => analyzeNetwork(project, floor), [project, floor, terrainV]);
+  const showNet = layers.red !== false;
+  useEffect(() => {
+    if (!map) return;
+    const g = networkGeo(project, floor, net, selectedId);
+    (map.getSource('netLinks') as GeoJSONSource).setData(showNet ? g.netLinks : EMPTY);
+    (map.getSource('netBeams') as GeoJSONSource).setData(showNet ? g.netBeams : EMPTY);
+    (map.getSource('shapes') as GeoJSONSource).setData(shapeGeo(floor.markups, selectedId));
+  }, [map, net, floor, selectedId, showNet, project]);
 
   /* --- planos (capas de imagen) --- */
   useEffect(() => {
@@ -303,6 +368,7 @@ export default function MapView({ project, floor, readOnly }: { project: Project
   }, [map, draft]);
   useEffect(() => {
     setDraft([]);
+    setLinkStart(null);
     if (tool !== 'calibrar') setCalib(null);
   }, [tool]);
 
@@ -375,7 +441,13 @@ export default function MapView({ project, floor, readOnly }: { project: Project
       if (live.current.tool === 'select') map.getCanvas().style.cursor = camUnder(e) ? 'grab' : '';
       const { draft: d, tool: t, calib: cal } = live.current;
       const pts = t === 'calibrar' ? cal?.pts ?? [] : d;
-      if (pts.length === 1 && ['muro', 'regla', 'calibrar'].includes(t)) {
+      const here = { lat: e.lngLat.lat, lng: e.lngLat.lng };
+      if (pts.length >= 1 && SHAPE_TOOLS.includes(t)) {
+        const prev = shapeGeo([{ id: 'draft', kind: t as Markup['kind'], points: [...pts, here] }], null);
+        (map.getSource('draft') as GeoJSONSource).setData(prev);
+        return;
+      }
+      if (pts.length === 1 && ['muro', 'regla', 'calibrar', 'enlace'].includes(t)) {
         const end = t === 'muro' ? snap({ lat: e.lngLat.lat, lng: e.lngLat.lng }) : { lat: e.lngLat.lat, lng: e.lngLat.lng };
         (map.getSource('draft') as GeoJSONSource).setData({
           type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [toPos(pts[0]), toPos(end)] },
@@ -393,9 +465,14 @@ export default function MapView({ project, floor, readOnly }: { project: Project
         const box: [[number, number], [number, number]] = [[e.point.x - 4, e.point.y - 4], [e.point.x + 4, e.point.y + 4]];
         const w = map.queryRenderedFeatures(box, { layers: ['walls-hit', 'columns', 'columns-dot'] })[0];
         if (w) return s.select({ kind: 'wall', id: w.properties!.id as string });
-        const r = map.queryRenderedFeatures(box, { layers: ['rulers-hit'] })[0];
+        const r = map.queryRenderedFeatures(box, { layers: ['rulers-hit', 'shapes-hit'] })[0];
         if (r) return s.select({ kind: 'markup', id: r.properties!.id as string });
+        const nl = map.queryRenderedFeatures(box, { layers: ['netLinks-hit'] })[0];
+        if (nl) return s.select({ kind: 'link', id: nl.properties!.id as string });
+        const sf = map.queryRenderedFeatures(e.point, { layers: ['shapes-fill'] })[0];
         const hitsC = map.queryRenderedFeatures(e.point, { layers: ['bands', 'analytics', 'outlines', 'chFill'] });
+        // Una figura rellena solo se elige si no hay una cámara debajo
+        if (sf && !hitsC.length) return s.select({ kind: 'markup', id: sf.properties!.id as string });
         // Si hay varias lentes bajo el clic, se prefiere la principal salvo que ya estuviera seleccionada
         const cur = s.selection?.kind === 'camera' ? s.selection : null;
         const b = hitsC.find((x) => cur && x.properties?.cam === cur.id && (x.properties?.ch ?? null) !== (cur.ch ?? null)) ?? hitsC[0];
@@ -438,6 +515,45 @@ export default function MapView({ project, floor, readOnly }: { project: Project
         setDraft([]);
         return;
       }
+      if (SHAPE_TOOLS.includes(t)) {
+        const d = live.current.draft;
+        const two = t === 'rectangulo' || t === 'circulo';
+        // El doble clic manda antes dos clics: no se repite un vértice en el mismo sitio
+        if (d.length && map.project([d[d.length - 1].lng, d[d.length - 1].lat]).dist(e.point) < 4) return;
+        const pts = [...d, p];
+        if (two && pts.length === 2) {
+          const id = s.addMarkup({ kind: t as Markup['kind'], points: pts, color: s.drawColor });
+          s.select({ kind: 'markup', id });
+          setDraft([]);
+          return;
+        }
+        // Polígono: clic sobre el primer vértice lo cierra
+        if (t === 'poligono' && d.length >= 3 && map.project([d[0].lng, d[0].lat]).dist(e.point) < 10) {
+          const id = s.addMarkup({ kind: 'poligono', points: d, color: s.drawColor });
+          s.select({ kind: 'markup', id });
+          setDraft([]);
+          return;
+        }
+        setDraft(pts);
+        return;
+      }
+      if (t === 'nodo') {
+        const id = s.addNode({ kind: s.netKind, position: p });
+        s.select({ kind: 'node', id });
+        return;
+      }
+      if (t === 'enlace') {
+        // Clic cerca de una cámara o un equipo (a menos de 24 px): ese es el extremo
+        let best: string | null = null;
+        let bd = 24;
+        for (const x of [...f.devices.filter((d) => !d.parentId), ...(f.nodes ?? [])]) {
+          const dd = map.project([x.position.lng, x.position.lat]).dist(e.point);
+          if (dd < bd) { bd = dd; best = x.id; }
+        }
+        if (best) linkPick?.(best);
+        else s.showToast('Haz clic sobre una cámara o un equipo de red');
+        return;
+      }
       if (t === 'texto') {
         const text = prompt('Texto de la anotación');
         if (text?.trim()) s.addMarkup({ kind: 'texto', points: [p], text: text.trim() });
@@ -457,7 +573,18 @@ export default function MapView({ project, floor, readOnly }: { project: Project
       }
     };
     const onDbl = (e: maplibregl.MapMouseEvent) => {
-      if (live.current.tool === 'muro') { e.preventDefault(); setDraft([]); }
+      const t = live.current.tool;
+      if (t === 'muro') { e.preventDefault(); setDraft([]); }
+      if (t === 'linea' || t === 'poligono') {
+        e.preventDefault();
+        const d = live.current.draft;
+        const s = useStore.getState();
+        if (d.length >= (t === 'linea' ? 2 : 3)) {
+          const id = s.addMarkup({ kind: t, points: d, color: s.drawColor });
+          s.select({ kind: 'markup', id });
+        }
+        setDraft([]);
+      }
     };
     map.on('mousedown', onDown);
     window.addEventListener('mouseup', onUp);
@@ -492,7 +619,7 @@ export default function MapView({ project, floor, readOnly }: { project: Project
       const el = e.target as HTMLElement;
       if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') return;
       const s = useStore.getState();
-      if (e.key === 'Escape') { setDraft([]); setCalib(null); s.setTool('select'); }
+      if (e.key === 'Escape') { setDraft([]); setCalib(null); setLinkStart(null); s.setTool('select'); }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd' && s.selection?.kind === 'camera' && !live.current.readOnly) {
         e.preventDefault();
         s.duplicateCamera(s.selection.id);
@@ -524,6 +651,8 @@ export default function MapView({ project, floor, readOnly }: { project: Project
         if (kind === 'camera') s.removeCamera(id);
         if (kind === 'wall') s.removeWall(id);
         if (kind === 'markup') s.removeMarkup(id);
+        if (kind === 'node') s.removeNode(id);
+        if (kind === 'link') s.removeLink(id);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -536,7 +665,7 @@ export default function MapView({ project, floor, readOnly }: { project: Project
   for (const cs of scene.states) {
     if (cs.cam.parentId) continue;
     const chState = selectedId === cs.cam.id && selectedCh != null ? scene.channels.find((c) => c.cam.id === `${cs.cam.id}#${selectedCh + 2}`) : undefined;
-    specs.push(...cameraMarkers(cs, selectedId === cs.cam.id, editable, tool, chState ? { st: chState, index: selectedCh! } : undefined));
+    specs.push(...cameraMarkers(cs, selectedId === cs.cam.id, editable, tool, chState ? { st: chState, index: selectedCh! } : undefined, linkStart === cs.cam.id));
   }
   for (const m of floor.markups) {
     if (m.kind === 'regla' && m.points.length === 2) {
@@ -619,6 +748,8 @@ export default function MapView({ project, floor, readOnly }: { project: Project
       });
     }
   }
+  specs.push(...shapeMarkers(floor.markups, selectedId, editable && tool === 'select'));
+  if (showNet) specs.push(...netMarkers(floor, net, selectedId, editable && tool === 'select', linkStart));
   if (selection?.kind === 'overlay' && editable) {
     const o = floor.overlays.find((x) => x.id === selection.id);
     if (o && !o.locked) {
@@ -630,7 +761,7 @@ export default function MapView({ project, floor, readOnly }: { project: Project
     }
   }
   if (calib) calib.pts.forEach((p, i) => specs.push({ key: `cal:${i}`, at: p, html: '<div class="handle"></div>' }));
-  if (draft.length) specs.push({ key: 'draft0', at: draft[0], html: '<div class="handle"></div>' });
+  if (draft.length && tool !== 'enlace') draft.forEach((p, i) => specs.push({ key: `draft${i}`, at: p, html: '<div class="handle"></div>', inert: true }));
   useMarkers(map, specs);
 
   /* --- arrastrar desde el catálogo --- */
@@ -709,10 +840,81 @@ const TOOL_HINT: Record<Tool, string> = {
   muneco: 'Muñeco: haz clic donde quieras situar el objetivo de la cámara seleccionada',
   texto: 'Texto: haz clic donde quieras la anotación',
   calibrar: '',
+  linea: 'Línea: clic en cada punto; doble clic para terminar',
+  poligono: 'Polígono: clic en cada vértice; doble clic (o clic en el primero) para cerrar',
+  rectangulo: 'Rectángulo: clic en dos esquinas opuestas',
+  circulo: 'Círculo: clic en el centro y luego en el borde',
+  nodo: 'Red: haz clic donde va el equipo',
+  enlace: 'Tramo: clic en el primer extremo (cámara o equipo) y luego en el segundo',
 };
 
+const SHAPE_TOOLS: Tool[] = ['linea', 'poligono', 'rectangulo', 'circulo'];
+const NO_PTS: LatLng[] = [];
+/** Enlace en curso: lo usan los marcadores (clic en una cámara o un nodo). */
+let linkPick: ((id: string) => void) | null = null;
+
+const NODE_ICON: Record<NetNode['kind'], string> = {
+  rack: '<path d="M6 3h12v18H6zM6 8h12M6 13h12"/>',
+  caja: '<path d="M4 7h16v12H4zM4 7l3-3h10l3 3"/>',
+  switch: '<path d="M3 9h18v6H3zM6 12h1M9 12h1M12 12h1M15 12h1"/>',
+  radio: '<path d="M12 21V11M8 21h8M7 4a7 7 0 000 10M17 4a7 7 0 010 10"/><circle cx="12" cy="9" r="2"/>',
+};
+
+/* --- marcadores de la red: equipos y etiqueta de cada tramo --- */
+function netMarkers(floor: Floor, net: NetworkReport, selectedId: string | null, canMove: boolean, linkStart: string | null): MarkerSpec[] {
+  const st = useStore.getState();
+  const out: MarkerSpec[] = [];
+  const badRefs = new Set(net.issues.filter((i) => i.level === 'error').map((i) => i.ref));
+  for (const n of floor.nodes ?? []) {
+    out.push({
+      key: `nd:${n.id}`, at: n.position, draggable: canMove,
+      html: `<div class="net-node ${selectedId === n.id ? 'selected' : ''} ${linkStart === n.id ? 'pick' : ''} ${badRefs.has(n.id) ? 'bad' : ''}" title="${esc(NET_KIND_LABEL[n.kind])}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${NODE_ICON[n.kind]}</svg>${esc(n.label)}</div>`,
+      onClick: () => (useStore.getState().tool === 'enlace' ? linkPick?.(n.id) : st.select({ kind: 'node', id: n.id })),
+      onDrag: (p) => st.updateNode(n.id, { position: p }),
+    });
+  }
+  for (const li of net.links.values()) {
+    if (!li.a || !li.b) continue;
+    const mid = { lat: (li.a.position.lat + li.b.position.lat) / 2, lng: (li.a.position.lng + li.b.position.lng) / 2 };
+    const len = li.link.medium === 'radio' ? (li.straightM >= 1000 ? `${(li.straightM / 1000).toLocaleString('es-ES', { maximumFractionDigits: 2 })} km` : fmtM(li.straightM, 0)) : fmtM(li.cableM, 0);
+    const color = li.issues.some((x) => x.level === 'error') ? '#dc2626' : MEDIUM_COLOR[li.link.medium];
+    out.push({
+      key: `ln:${li.link.id}`, at: mid,
+      html: `<div class="map-tag light" style="border-left:4px solid ${color}${selectedId === li.link.id ? ';outline:2px solid #ca181a' : ''}" title="${esc(MEDIUM_LABEL[li.link.medium])}">${len}${li.mbps ? ` · ${Math.round(li.mbps)} Mbps` : ''}</div>`,
+      onClick: () => st.select({ kind: 'link', id: li.link.id }),
+    });
+  }
+  return out;
+}
+
+/* --- figuras de dibujo: medida y tiradores de la seleccionada --- */
+function shapeMarkers(markups: Markup[], selectedId: string | null, editable: boolean): MarkerSpec[] {
+  const st = useStore.getState();
+  const out: MarkerSpec[] = [];
+  for (const m of markups) {
+    if (m.id !== selectedId || !['linea', 'poligono', 'rectangulo', 'circulo'].includes(m.kind)) continue;
+    const meas = shapeMeasure(m);
+    if (meas) out.push({ key: `sh:${m.id}:tag`, at: meas.at, html: `<div class="map-tag light">${meas.text}</div>` });
+    if (!editable) continue;
+    m.points.forEach((pt, i) =>
+      out.push({
+        key: `sh:${m.id}:${i}`, at: pt, html: '<div class="handle square"></div>', draggable: true,
+        onDrag: (p) => {
+          // Círculo: mover el centro arrastra también el borde
+          const cur = useStore.getState().projects.find((x) => x.id === useStore.getState().openProjectId)?.floors[0].markups.find((x) => x.id === m.id);
+          if (!cur) return;
+          let pts = cur.points.map((q, j) => (j === i ? p : q));
+          if (cur.kind === 'circulo' && i === 0) pts = [p, { lat: cur.points[1].lat + p.lat - cur.points[0].lat, lng: cur.points[1].lng + p.lng - cur.points[0].lng }];
+          st.updateMarkup(m.id, { points: pts });
+        },
+      }),
+    );
+  }
+  return out;
+}
+
 /* --- marcadores de una cámara --- */
-function cameraMarkers(main: CameraState, selected: boolean, editable: boolean, tool: Tool, lens?: { st: CameraState; index: number }): MarkerSpec[] {
+function cameraMarkers(main: CameraState, selected: boolean, editable: boolean, tool: Tool, lens?: { st: CameraState; index: number }, picked = false): MarkerSpec[] {
   const st = useStore.getState();
   const { cam: mainCam, product: mainProduct } = main;
   // Los tiradores (alcance y apertura) van sobre la lente seleccionada; el muñeco, sobre el canal 1
@@ -731,8 +933,8 @@ function cameraMarkers(main: CameraState, selected: boolean, editable: boolean, 
       key: `cam:${mainCam.id}`,
       at: mainCam.position,
       draggable: canMove,
-      html: `<div class="cam-marker ${mainProduct.category} ${selected ? 'selected' : ''}" title="${FORM_NAME[mainProduct.form]}">${cameraIconSvg(mainProduct.form, 18, '#fff', 2)}</div><span class="cam-num">${n}</span><div class="cam-label">${esc(mainCam.label)} · ${esc(refOf(mainProduct))}${lens ? ` · lente ${lens.index + 2}` : ''}</div>`,
-      onClick: () => st.select({ kind: 'camera', id: mainCam.id }),
+      html: `<div class="cam-marker ${mainProduct.category} ${selected ? 'selected' : ''} ${picked ? 'pick' : ''}" title="${FORM_NAME[mainProduct.form]}">${cameraIconSvg(mainProduct.form, 18, '#fff', 2)}</div><span class="cam-num">${n}</span><div class="cam-label">${esc(mainCam.label)} · ${esc(refOf(mainProduct))}${lens ? ` · lente ${lens.index + 2}` : ''}</div>`,
+      onClick: () => (useStore.getState().tool === 'enlace' ? linkPick?.(mainCam.id) : st.select({ kind: 'camera', id: mainCam.id })),
       onDrag: (p) => st.updateCamera(mainCam.id, { position: p }),
     },
   ];

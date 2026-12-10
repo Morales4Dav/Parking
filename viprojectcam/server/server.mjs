@@ -7,7 +7,7 @@
 //   PORT (8080) · DATA_DIR (server/data) · STATIC_DIR (dist) · ALLOWED_EMAIL_DOMAINS · ADMIN_EMAILS · COOKIE_SECURE
 import { createServer } from 'node:http';
 import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { extname, join, normalize, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openDb } from './db.mjs';
@@ -207,6 +207,30 @@ route('GET', /^\/api\/nvr$/, async (_req, res) => {
   if (!existsSync(NVR_FILE)) return send(res, 200, []);
   send(res, 200, readFileSync(NVR_FILE), { 'Cache-Control': 'private, no-cache' });
 });
+
+// Productos de comunicaciones importados desde Excel (los sube un administrador; los leen todos)
+const NETPRODUCTS_FILE = join(DATA_DIR, 'netproducts.json');
+const NET_KINDS = ['rack', 'caja', 'switch', 'radio', 'antena', 'utp', 'fibra'];
+route('GET', /^\/api\/netproducts$/, async (_req, res) => {
+  if (!existsSync(NETPRODUCTS_FILE)) return send(res, 200, []);
+  send(res, 200, readFileSync(NETPRODUCTS_FILE), { 'Cache-Control': 'private, no-cache' });
+});
+route('PUT', /^\/api\/netproducts$/, async (req, res, me) => {
+  const b = await readJson(req);
+  if (!Array.isArray(b.products) || b.products.length > 5000) fail(400, 'Lista de productos no válida');
+  const clean = b.products
+    .filter((p) => p && typeof p === 'object' && str(p.id, 80) && NET_KINDS.includes(p.kind) && !String(p.id).startsWith('GEN-'))
+    .map((p) => JSON.parse(JSON.stringify({
+      id: str(p.id, 80), kind: p.kind, brand: str(p.brand, 80), name: str(p.name, 300), note: str(p.note, 500) || undefined, kit2: p.kit2 === true || undefined,
+      radio: p.radio && typeof p.radio === 'object' ? Object.fromEntries(Object.entries(p.radio).filter(([, v]) => typeof v === 'number' || typeof v === 'boolean' || v === 'ptp' || v === 'ptmp')) : undefined,
+      antenna: p.antenna && typeof p.antenna === 'object' ? Object.fromEntries(Object.entries(p.antenna).filter(([, v]) => typeof v === 'number')) : undefined,
+    })));
+  const tmp = `${NETPRODUCTS_FILE}.tmp`;
+  writeFileSync(tmp, JSON.stringify(clean));
+  renameSync(tmp, NETPRODUCTS_FILE);
+  logEvent(me.id, 'productos_red_importados');
+  send(res, 200, { count: clean.length });
+}, { admin: true });
 
 // Proyectos
 route('GET', /^\/api\/projects$/, async (_req, res, me) => {

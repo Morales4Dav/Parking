@@ -48,3 +48,8 @@ h1, h2, h3 { font-family: 'Titillium Web', Arial, sans-serif; }
 .map-tag.light { background: #fff; color: #0b1633; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
 .map-text { background: rgba(255,255,255,.9); color: #0b1633; font: 600 12px Arial, sans-serif; border-radius: 4px; padding: 2px 6px; cursor: pointer; }
 .maplibregl-ctrl-attrib { font-size: 10px; }
+.net-node { display: flex; align-items: center; gap: 3px; background: #fff; color: #0b1633; border: 2px solid #0b1633; border-radius: 6px; padding: 1px 5px 1px 3px; font: 700 11px Arial, sans-serif; white-space: nowrap; box-shadow: 0 1px 3px rgba(0,0,0,.35); cursor: pointer; }
+.net-node.selected { border-color: #ca181a; color: #ca181a; }
+.net-node.pick { outline: 3px solid #7c3aed; outline-offset: 1px; }
+.net-node.bad { background: #fee2e2; }
+.mk .cam-marker.pick { outline: 3px solid #7c3aed; outline-offset: 2px; }

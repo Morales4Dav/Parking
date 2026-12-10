@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import NetProductsManager from './NetProductsManager';
 import { api } from '../api';
 import { useStore } from '../store/store';
 import { ROLE_LABEL } from '../data/users';
@@ -60,15 +61,15 @@ export function MyFeedbackPage() {
 interface AdminUser extends User { active: boolean; createdAt: string; lastLoginAt?: string }
 
 export function AdminPage() {
-  const [tab, setTab] = useState<'uso' | 'feedback' | 'usuarios' | 'equipos'>('uso');
+  const [tab, setTab] = useState<'uso' | 'feedback' | 'usuarios' | 'equipos' | 'productos'>('uso');
   return (
     <div className="flex h-full flex-col">
-      <Header title="Administración" subtitle="Uso, comentarios, usuarios y equipos" />
+      <Header title="Administración" subtitle="Uso, comentarios, usuarios, equipos y productos" />
       <div className="border-b bg-white px-8">
         <nav className="mx-auto flex max-w-6xl gap-6 text-sm font-semibold">
-          {(['uso', 'feedback', 'usuarios', 'equipos'] as const).map((t) => (
+          {(['uso', 'feedback', 'usuarios', 'equipos', 'productos'] as const).map((t) => (
             <button key={t} onClick={() => setTab(t)} className={`border-b-2 py-3 font-title text-[15px] ${tab === t ? 'border-vt-red text-vt-red' : 'border-transparent text-slate-500'}`}>
-              {t === 'uso' ? 'Uso y gráficas' : t === 'feedback' ? 'Comentarios' : t === 'usuarios' ? 'Usuarios' : 'Equipos'}
+              {t === 'uso' ? 'Uso y gráficas' : t === 'feedback' ? 'Comentarios' : t === 'usuarios' ? 'Usuarios' : t === 'equipos' ? 'Equipos' : 'Productos de red'}
             </button>
           ))}
         </nav>
@@ -78,6 +79,7 @@ export function AdminPage() {
         {tab === 'feedback' && <FeedbackAdmin />}
         {tab === 'usuarios' && <UsersAdmin />}
         {tab === 'equipos' && <TeamsAdmin />}
+        {tab === 'productos' && <div className="card max-w-3xl p-6"><h2 className="mb-3 font-title text-[22px] text-vt-ink">Productos de comunicaciones</h2><NetProductsManager /></div>}
       </main>
     </div>
   );

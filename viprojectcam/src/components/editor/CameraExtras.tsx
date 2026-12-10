@@ -256,28 +256,44 @@ export function StreetLinks({ cam, hfovDeg, tiltDeg }: { cam: PlacedCamera; hfov
 /**
  * Street View de Google incrustado (el «Insertar mapa» público de Google Maps: sin clave ni coste) en la
  * posición de la cámara y mirando hacia donde apunta. Google elige la foto de calle más cercana.
+ * El zoom de la foto sigue al ángulo horizontal de la cámara (lente o zoom elegido), así se ve más o
+ * menos lo que verá la cámara; con − / + se puede abrir o cerrar a mano.
  */
-export function StreetViewFrame({ cam, tiltDeg, height }: { cam: PlacedCamera; tiltDeg: number; height: number }) {
+export function StreetViewFrame({ cam, tiltDeg, hfovDeg, height }: { cam: PlacedCamera; tiltDeg: number; hfovDeg?: number; height: number }) {
   const { lat, lng } = cam.position;
   const heading = Math.round(normalizeBearing(cam.bearingDeg));
   const pitch = -Math.round(Math.min(Math.max(tiltDeg, 0) / 2, 12));
-  const want = `https://www.google.com/maps/embed?pb=!6m7!1m6!2m2!1d${lat.toFixed(6)}!2d${lng.toFixed(6)}!3f${heading}!4f${pitch}!5f0.7820865974627469`;
+  const [manual, setManual] = useState<number | null>(null);
+  useEffect(() => setManual(null), [hfovDeg]);
+  const fov = Math.min(110, Math.max(4, manual ?? hfovDeg ?? 100));
+  // Zoom del visor de Google: campo de visión = 180° / 2^zoom
+  const zoom = Math.log2(180 / fov);
+  const want = `https://www.google.com/maps/embed?pb=!6m7!1m6!2m2!1d${lat.toFixed(6)}!2d${lng.toFixed(6)}!3f${heading}!4f${pitch}!5f${zoom.toFixed(3)}`;
   // Se recarga cuando dejas de mover la cámara (no en cada grado al girarla)
   const [src, setSrc] = useState(want);
   useEffect(() => {
     const t = setTimeout(() => setSrc(want), 700);
     return () => clearTimeout(t);
   }, [want]);
+  const step = (k: number) => setManual(Math.round(Math.min(110, Math.max(4, fov * k))));
   return (
-    <iframe
-      key={src}
-      title="Street View"
-      src={src}
-      className="w-full rounded-lg border bg-slate-200"
-      style={{ height }}
-      loading="lazy"
-      referrerPolicy="no-referrer-when-downgrade"
-      allowFullScreen
-    />
+    <div className="relative">
+      <iframe
+        key={src}
+        title="Street View"
+        src={src}
+        className="w-full rounded-lg border bg-slate-200"
+        style={{ height }}
+        loading="lazy"
+        referrerPolicy="no-referrer-when-downgrade"
+        allowFullScreen
+      />
+      <div className="absolute bottom-2 right-2 flex items-center gap-1 rounded-md bg-white/90 px-1.5 py-1 text-xs shadow">
+        <span className="px-1 font-semibold" title="Ángulo horizontal con el que se muestra la foto">Ángulo {Math.round(fov)}°</span>
+        <button className="rounded border px-1.5 font-bold hover:bg-slate-100" title="Abrir (menos zoom)" onClick={() => step(1.25)}>−</button>
+        <button className="rounded border px-1.5 font-bold hover:bg-slate-100" title="Cerrar (más zoom)" onClick={() => step(0.8)}>+</button>
+        {manual != null && <button className="rounded border px-1.5 hover:bg-slate-100" title="Volver al ángulo de la cámara" onClick={() => setManual(null)}>↺</button>}
+      </div>
+    </div>
   );
 }

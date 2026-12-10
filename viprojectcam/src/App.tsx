@@ -10,6 +10,10 @@ import Editor from './components/editor/Editor';
 import Budget from './components/Budget';
 import Toast from './components/Toast';
 import { AdminPage, MyFeedbackPage } from './components/AdminPage';
+import { loadLocalNetProducts } from './data/network';
+
+// Sin servidor, los productos de red importados se guardan en este navegador
+if (!SERVER_MODE) loadLocalNetProducts();
 
 export default function App() {
   const [hydrated, setHydrated] = useState(useStore.persist.hasHydrated());

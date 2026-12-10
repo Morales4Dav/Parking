@@ -15,6 +15,8 @@ import { defaultCamera } from './placement';
 import { ANALYTICS, analyticsById, analyticsLabel } from '../../data/analytics';
 import { supportsAnalytics } from '../../lib/analytics';
 import { Section, Slider } from './ui';
+import { LinkPanel, NetworkSummary, NodePanel, ShapePanel } from './NetworkPanels';
+import { SHAPE_KINDS } from '../../lib/shapes';
 
 export default function RightPanel({ project, floor, readOnly }: { project: Project; floor: Floor; readOnly: boolean }) {
   const sel = useStore((s) => s.selection);
@@ -28,6 +30,7 @@ export default function RightPanel({ project, floor, readOnly }: { project: Proj
   }
   if (sel?.kind === 'markup') {
     const m = floor.markups.find((x) => x.id === sel.id);
+    if (m && SHAPE_KINDS.includes(m.kind)) return <ShapePanel key={m.id} m={m} readOnly={readOnly} />;
     if (m) {
       return (
         <Section title={m.kind === 'regla' ? 'Medida' : 'Anotación'}>
@@ -36,6 +39,14 @@ export default function RightPanel({ project, floor, readOnly }: { project: Proj
         </Section>
       );
     }
+  }
+  if (sel?.kind === 'node') {
+    const n = floor.nodes?.find((x) => x.id === sel.id);
+    if (n) return <NodePanel key={n.id} node={n} project={project} floor={floor} readOnly={readOnly} />;
+  }
+  if (sel?.kind === 'link') {
+    const l = floor.links?.find((x) => x.id === sel.id);
+    if (l) return <LinkPanel key={l.id} link={l} project={project} floor={floor} readOnly={readOnly} />;
   }
   if (sel?.kind === 'overlay') {
     const o = floor.overlays.find((x) => x.id === sel.id);
@@ -327,6 +338,8 @@ function ProjectPanel({ project, floor, readOnly }: { project: Project; floor: F
       </Section>
 
       <AnalyticsProjectSection project={project} floor={floor} readOnly={readOnly} />
+
+      <NetworkSummary project={project} floor={floor} />
 
       <Section title="Muros y obstáculos">
         <p className="text-sm text-slate-600">{floor.walls.filter((w) => w.kind !== 'columna').length} muros · {floor.walls.filter((w) => w.kind === 'columna').length} columnas · {floor.markups.filter((m) => m.kind === 'regla').length} medidas</p>
