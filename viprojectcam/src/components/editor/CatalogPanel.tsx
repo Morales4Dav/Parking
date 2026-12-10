@@ -60,6 +60,9 @@ const zoomOf = (p: CameraProduct): number | undefined => {
   return p.lens.maxMm > p.lens.minMm ? Math.round(p.lens.maxMm / p.lens.minMm) : undefined;
 };
 
+/** Focales más pedidas: se muestran como botones; el resto, en el desplegable. */
+const COMMON_FOCALS = [2.8, 4, 6, 8, 12];
+
 export default function CatalogPanel({ project, readOnly }: { project: Project; readOnly: boolean }) {
   const allowed = CATEGORIES_FOR[project.type];
   const [q, setQ] = useState('');
@@ -166,10 +169,20 @@ export default function CatalogPanel({ project, readOnly }: { project: Project; 
                   {zooms.map((z) => <option key={z} value={z}>Zoom ×{z}</option>)}
                 </select>
               ) : (
-                <select aria-label="Tipo de lente" className="rounded-lg border border-slate-300 px-2 py-1 text-xs" value={lensMm} onChange={(e) => setLensMm(Number(e.target.value))}>
-                  <option value={0}>Toda focal</option>
-                  {visibleFocals.map((f) => <option key={f} value={f}>Lente {String(f).replace('.', ',')} mm</option>)}
-                </select>
+                <div>
+                  <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-[#8a8a8a]" title="Cámaras con esa focal: fijas de ese tamaño y varifocales que la incluyen">Tamaño de lente</div>
+                  <div className="flex flex-wrap items-center gap-1">
+                    {COMMON_FOCALS.map((f) => (
+                      <button key={f} className={`${lensMm === f ? 'chip-on' : 'chip'} !px-2`} onClick={() => setLensMm(lensMm === f ? 0 : f)}>
+                        {String(f).replace('.', ',')} mm
+                      </button>
+                    ))}
+                    <select aria-label="Otra focal" className="rounded-lg border border-slate-300 px-2 py-1 text-xs" value={COMMON_FOCALS.includes(lensMm) ? 0 : lensMm} onChange={(e) => setLensMm(Number(e.target.value))}>
+                      <option value={0}>Otra…</option>
+                      {visibleFocals.filter((f) => !COMMON_FOCALS.includes(f)).map((f) => <option key={f} value={f}>{String(f).replace('.', ',')} mm</option>)}
+                    </select>
+                  </div>
+                </div>
               )}
             </div>
             <div className="mt-2 grid grid-cols-2 gap-1.5">

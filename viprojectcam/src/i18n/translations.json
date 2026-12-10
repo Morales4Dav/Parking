@@ -901,7 +901,10 @@
 "AVISOS": "WARNINGS",
 "Comunicaciones": "Communications",
 "{1} · metros ({2} tramo, holgura incluida)": "{1} · metres ({2} link, slack included)",
-"{1} · metros ({2} tramos, holgura incluida)": "{1} · metres ({2} links, slack included)"
+"{1} · metros ({2} tramos, holgura incluida)": "{1} · metres ({2} links, slack included)",
+"Tamaño de lente": "Lens size",
+"Otra…": "Other…",
+"Cámaras con esa focal: fijas de ese tamaño y varifocales que la incluyen": "Cameras with that focal length: fixed ones of that size and varifocals that include it"
 },
 "it": {
 "· Uso interno Visiotech": "· Uso interno Visiotech",
@@ -1805,7 +1808,10 @@
 "AVISOS": "AVVISI",
 "Comunicaciones": "Comunicazioni",
 "{1} · metros ({2} tramo, holgura incluida)": "{1} · metri ({2} tratta, margine incluso)",
-"{1} · metros ({2} tramos, holgura incluida)": "{1} · metri ({2} tratte, margine incluso)"
+"{1} · metros ({2} tramos, holgura incluida)": "{1} · metri ({2} tratte, margine incluso)",
+"Tamaño de lente": "Dimensione obiettivo",
+"Otra…": "Altra…",
+"Cámaras con esa focal: fijas de ese tamaño y varifocales que la incluyen": "Telecamere con quella focale: fisse di quella misura e varifocali che la includono"
 },
 "pt": {
 "· Uso interno Visiotech": "· Uso interno Visiotech",
@@ -2709,7 +2715,10 @@
 "AVISOS": "AVISOS",
 "Comunicaciones": "Comunicações",
 "{1} · metros ({2} tramo, holgura incluida)": "{1} · metros ({2} troço, folga incluída)",
-"{1} · metros ({2} tramos, holgura incluida)": "{1} · metros ({2} troços, folga incluída)"
+"{1} · metros ({2} tramos, holgura incluida)": "{1} · metros ({2} troços, folga incluída)",
+"Tamaño de lente": "Tamanho da lente",
+"Otra…": "Outra…",
+"Cámaras con esa focal: fijas de ese tamaño y varifocales que la incluyen": "Câmaras com essa focal: fixas desse tamanho e varifocais que a incluem"
 },
 "de": {
 "· Uso interno Visiotech": "· Visiotech-intern",
@@ -3613,6 +3622,9 @@
 "AVISOS": "WARNUNGEN",
 "Comunicaciones": "Kommunikation",
 "{1} · metros ({2} tramo, holgura incluida)": "{1} · Meter ({2} Strecke, Zuschlag inkl.)",
-"{1} · metros ({2} tramos, holgura incluida)": "{1} · Meter ({2} Strecken, Zuschlag inkl.)"
+"{1} · metros ({2} tramos, holgura incluida)": "{1} · Meter ({2} Strecken, Zuschlag inkl.)",
+"Tamaño de lente": "Objektivgröße",
+"Otra…": "Andere…",
+"Cámaras con esa focal: fijas de ese tamaño y varifocales que la incluyen": "Kameras mit dieser Brennweite: feste dieser Größe und Varioobjektive, die sie abdecken"
 }
 }
