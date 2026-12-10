@@ -37,6 +37,7 @@ export const availableLangs = () => LANGS.filter((l) => l.id === 'es' || Object.
 /* ---------- búsqueda de traducciones ---------- */
 
 interface Pattern { rx: RegExp; out: string }
+const COUNTS = new Set(['{1} cámaras', '{1} canales', '{1} muros', '{1} columnas', '{1} páginas', '{1} bahías', '{1} proyectos']);
 const patterns = new Map<Lang, Pattern[]>();
 function patternsOf(l: Lang): Pattern[] {
   let list = patterns.get(l);
@@ -44,7 +45,9 @@ function patternsOf(l: Lang): Pattern[] {
   list = [];
   for (const [es, out] of Object.entries(DICTS[l] ?? {})) {
     if (!out || !/\{\d+\}/.test(es)) continue;
-    const rx = new RegExp(`^${es.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{(\d+)\}/g, '(?<g$1>.+?)')}$`, 's');
+    // «{1} cámaras»: en los recuentos, {1} solo puede ser un número (para no confundirlo con «Todas las cámaras»)
+    const countOnly = COUNTS.has(es);
+    const rx = new RegExp(`^${es.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{(\d+)\}/g, (_, n) => (countOnly ? `(?<g${n}>[\\d.,]+)` : `(?<g${n}>.+?)`))}$`, 's');
     list.push({ rx, out });
   }
   patterns.set(l, list);
@@ -88,7 +91,8 @@ function translateText(n: Text) {
 }
 
 function translateAttrs(el: Element) {
-  if (skip(el)) return;
+  // En los campos de texto se traduce el placeholder y el title (su contenido, no)
+  if (el.closest('script,style,[data-notranslate]')) return;
   const orig = attrOriginals.get(el) ?? {};
   for (const a of ATTRS) {
     const v = el.getAttribute(a);

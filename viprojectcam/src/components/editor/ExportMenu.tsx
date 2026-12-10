@@ -118,7 +118,7 @@ function ReportDialog({ project, onClose, run }: {
             })}
           </div>
           <div className="space-y-2 border-t border-vt-line px-4 py-3">
-            <div className="text-xs text-slate-500">{n} página{n === 1 ? '' : 's'}</div>
+            <div className="text-xs text-slate-500">{n === 1 ? '1 página' : `${n} páginas`}</div>
             <button className="btn-ghost w-full" disabled={!n} onClick={preview}>{url ? 'Actualizar vista previa' : 'Vista previa'}</button>
             <button className="btn-primary w-full" disabled={!n} onClick={download}>Descargar PDF</button>
             <button className="w-full text-xs text-slate-500 hover:text-vt-ink" onClick={onClose}>Cerrar</button>

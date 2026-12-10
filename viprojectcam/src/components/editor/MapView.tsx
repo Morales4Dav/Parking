@@ -685,7 +685,15 @@ export default function MapView({ project, floor, readOnly }: { project: Project
       <Legend
         summary={(() => {
           const ch = floor.devices.reduce((n, d) => n + 1 + (productFor(d)?.channels?.length ?? 0), 0);
-          return `${floor.devices.length} cámara${floor.devices.length === 1 ? '' : 's'} · ${ch} canal${ch === 1 ? '' : 'es'}${floor.walls.length ? ` · ${floor.walls.filter((w) => w.kind !== 'columna').length} muros · ${floor.walls.filter((w) => w.kind === 'columna').length} columnas` : ''}`;
+          // Cada trozo en su propio texto, con singular y plural completos (para poder traducirlos)
+          const n = floor.devices.length;
+          const nm = floor.walls.filter((w) => w.kind !== 'columna').length;
+          const nc = floor.walls.length - nm;
+          return [
+            n === 1 ? '1 cámara' : `${n} cámaras`,
+            ch === 1 ? '1 canal' : `${ch} canales`,
+            ...(floor.walls.length ? [nm === 1 ? '1 muro' : `${nm} muros`, nc === 1 ? '1 columna' : `${nc} columnas`] : []),
+          ];
         })()}
         coords={`${centerInfo.lat.toFixed(5)}, ${centerInfo.lng.toFixed(5)}`}
       />
@@ -907,14 +915,14 @@ function BaseSwitch({ project, readOnly }: { project: Project; readOnly: boolean
   );
 }
 
-function Legend({ summary, coords }: { summary: string; coords: string }) {
+function Legend({ summary, coords }: { summary: string[]; coords: string }) {
   const items: [string, string, string?][] = [
     ['Identificación', '#16a34a'], ['Reconocimiento', '#2563eb'], ['Observación', '#eab308'], ['Detección', '#f97316'],
     ['IR', '#dc2626', 'dash'], ['Zona ciega', '#94a3b8'], ['Sombra', '#0f172a'], ['Analítica', '#7c3aed'],
   ];
   return (
     <div className="pointer-events-none absolute bottom-3 left-3 right-44 z-10 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md bg-white px-4 py-2 text-xs text-vt-ink shadow">
-      <b className="font-title text-[14px]">{summary}</b>
+      <b className="font-title text-[14px]">{summary.map((t, i) => <span key={i}>{i ? ' · ' : ''}<span>{t}</span></span>)}</b>
       {items.map(([l, c, k]) => (
         <span key={l} className="flex items-center gap-1">
           {k === 'dash' ? <span className="w-4 border-t-2 border-dashed" style={{ borderColor: c }} /> : <span className="h-2.5 w-2.5 rounded-sm" style={{ background: c }} />}

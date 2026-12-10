@@ -54,7 +54,7 @@ export default function ProjectList() {
             <div>
               <h1 className="font-title text-[32px] font-normal leading-tight text-vt-ink">{user?.role === 'admin' && SERVER_MODE ? 'Proyectos' : 'Mis proyectos'}</h1>
               <p className="text-sm text-vt-mute">
-                {all.length} proyecto{all.length === 1 ? '' : 's'}{shared ? ` · ${shared} compartido${shared === 1 ? '' : 's'} contigo` : ''}
+                <span>{all.length === 1 ? '1 proyecto' : `${all.length} proyectos`}</span>{shared ? <span>{shared === 1 ? ' · 1 compartido contigo' : ` · ${shared} compartidos contigo`}</span> : ''}
                 {user?.role === 'admin' && SERVER_MODE ? ' · como administrador ves todos' : ''}
               </p>
             </div>
@@ -114,7 +114,7 @@ export default function ProjectList() {
                       <div className="font-title text-[18px] font-semibold leading-snug text-vt-ink">{p.name}</div>
                       <div className="truncate text-[13px] text-[#8a8a8a]">{p.client || 'Sin cliente'}{p.address ? ` · ${p.address}` : ''}</div>
                       <div className="mt-3 flex items-center justify-between text-[12.5px] text-vt-ink">
-                        <span>{cams} cámara{cams === 1 ? '' : 's'}{owner && perm !== 'propietario' ? ` · de ${owner.name}` : ''}</span>
+                        <span><span>{cams === 1 ? '1 cámara' : `${cams} cámaras`}</span>{owner && perm !== 'propietario' ? ` · de ${owner.name}` : ''}</span>
                         <span className="text-[#9a9a9a]">{new Date(p.updatedAt).toLocaleDateString('es-ES')}</span>
                       </div>
                     </button>

@@ -90,7 +90,7 @@ export default function Budget() {
               <div className="mt-3 grid gap-2 text-sm">
                 <div className="flex justify-between"><span>Cámaras</span><b>{ch.cams}</b></div>
                 <div className="flex justify-between" title="Lo que tiene que admitir el grabador"><span>Canales de grabación</span><b>{ch.total}</b></div>
-                {ch.extra > 0 && <div className="text-[11.5px] text-[#8a8a8a]">Incluye {ch.extra} canal{ch.extra === 1 ? '' : 'es'} extra de cámaras de 2 canales (tándem, bi-espectro, doble lente).</div>}
+                {ch.extra > 0 && <div className="text-[11.5px] text-[#8a8a8a]">{ch.extra === 1 ? 'Incluye 1 canal extra de cámaras de 2 canales (tándem, bi-espectro, doble lente).' : `Incluye ${ch.extra} canales extra de cámaras de 2 canales (tándem, bi-espectro, doble lente).`}</div>}
                 <div className="flex justify-between"><span>Licencias de analítica</span><b>{licences}</b></div>
               </div>
             </div>
@@ -133,11 +133,11 @@ function RecorderCard() {
       {!picks.length && <p className="mt-3 text-vt-mute">Coloca cámaras en el plano para calcularlo.</p>}
       {picks.map((k) => (
         <div key={k.need.brand} className="mt-3 border-t border-vt-line pt-3">
-          <div className="text-[12px] text-vt-mute">{k.need.brand} · {k.need.channels} canal{k.need.channels === 1 ? '' : 'es'} · {fmt(k.need.mbps)} Mbps · {k.need.cams.join(', ')}</div>
+          <div className="text-[12px] text-vt-mute">{k.need.brand} · <span>{k.need.channels === 1 ? '1 canal' : `${k.need.channels} canales`}</span> · {fmt(k.need.mbps)} Mbps · {k.need.cams.join(', ')}</div>
           {k.nvr ? (
             <>
               <div className="mt-1 font-title text-[16px] font-semibold text-vt-ink">{k.nvr.id}</div>
-              <div className="text-[12px] text-[#8a8a8a]">{k.nvr.channels} canales{k.nvr.inMbps ? ` · ${k.nvr.inMbps} Mbps de entrada` : ''} · {k.nvr.hdd ?? 1} bahía{(k.nvr.hdd ?? 1) === 1 ? '' : 's'}{k.nvr.hddMaxTB ? ` de hasta ${k.nvr.hddMaxTB} TB` : ''}{k.nvr.poe ? ` · ${k.nvr.poe} PoE` : ''}</div>
+              <div className="text-[12px] text-[#8a8a8a]"><span>{`${k.nvr.channels} canales`}</span>{k.nvr.inMbps ? <span>{` · ${k.nvr.inMbps} Mbps de entrada`}</span> : ''} · <span>{(k.nvr.hdd ?? 1) === 1 ? '1 bahía' : `${k.nvr.hdd} bahías`}</span>{k.nvr.hddMaxTB ? <span>{` de hasta ${k.nvr.hddMaxTB} TB`}</span> : ''}{k.nvr.poe ? ` · ${k.nvr.poe} PoE` : ''}</div>
               <div className="mt-1.5 flex justify-between"><span>Disco para {days} días</span><b>{fmt(k.storageTB)} TB → {k.disks!.n} × {k.disks!.sizeTB} TB</b></div>
             </>
           ) : (
