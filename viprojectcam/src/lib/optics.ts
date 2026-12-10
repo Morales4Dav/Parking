@@ -168,6 +168,16 @@ export function vfovFor(p: CameraProduct, hfovDeg: number, focalMm = p.lens.minM
  * Inclinación automática: apunta la cámara para que el borde superior de la imagen pase por la cabeza
  * de una persona (1,8 m) a la distancia de detección. Así se aprovecha todo el alcance sin ver de más cielo.
  */
+/** Inclinación como se muestra: 0° horizontal, negativo hacia abajo («−5°»). */
+export const tiltText = (deg: number, f: (n: number) => string) => `${deg > 0.05 ? '−' : deg < -0.05 ? '+' : ''}${f(Math.abs(deg))}°`;
+
+/** Rango del deslizador de inclinación (en grados mostrados, ≤ 0): de la horizontal a la máxima útil. */
+export function tiltSlider(o: { tiltDeg: number; tiltMaxDeg: number; tiltLimited: boolean }) {
+  const max = Math.max(0, o.tiltLimited ? o.tiltMaxDeg : Math.max(o.tiltMaxDeg, o.tiltDeg));
+  const min = -Math.floor(max * 2) / 2;
+  return { min, value: Math.max(min, Math.min(0, -Math.round(o.tiltDeg * 2) / 2)), toTilt: (v: number) => Math.min(Math.max(0, -v), o.tiltMaxDeg) };
+}
+
 export function autoTiltDeg(heightM: number, vfovDeg: number, targetM: number) {
   const up = Math.atan(Math.max(0, heightM - PERSON_HEIGHT_M) / Math.max(targetM, 1));
   return clamp((up * 180) / Math.PI + vfovDeg / 2, 0, 89);
@@ -217,6 +227,10 @@ export interface CameraOptics {
   /** Inclinación efectiva (la automática o la que haya puesto el usuario). */
   tiltDeg: number;
   tiltAuto: boolean;
+  /** Inclinación máxima útil: más abajo, el borde superior de la imagen ya no llega a la distancia de detección. */
+  tiltMaxDeg: number;
+  /** La inclinación fija no puede pasar de la máxima útil (cámaras nuevas). */
+  tiltLimited: boolean;
   /** Distancia a la que apunta la inclinación automática si no es la de detección (p. ej. la de la analítica). */
   tiltTargetM?: number;
   isThermal: boolean;
@@ -274,7 +288,10 @@ export function cameraOptics(p: CameraProduct, cam: PlacedCamera, tiltTargetM?: 
     pxH = isThermal ? p.thermal!.h : p.resolution.h;
   }
   const tiltAuto = usesTilt && cam.tiltAuto !== false;
-  const tiltDeg = !usesTilt ? 0 : tiltAuto ? autoTiltDeg(cam.heightM, vf.deg, tiltTargetM ?? dori.D) : cam.tiltDeg ?? 0;
+  const tiltMaxDeg = autoTiltDeg(cam.heightM, vf.deg, tiltTargetM ?? dori.D);
+  const tiltLimited = !!cam.tiltLimited;
+  const fixedTilt = Math.max(0, cam.tiltDeg ?? 0);
+  const tiltDeg = !usesTilt ? 0 : tiltAuto ? tiltMaxDeg : tiltLimited ? Math.min(fixedTilt, tiltMaxDeg) : cam.tiltDeg ?? 0;
   let blindM = 0;
   let farM = Infinity;
   if (usesTilt) {
@@ -297,6 +314,8 @@ export function cameraOptics(p: CameraProduct, cam: PlacedCamera, tiltTargetM?: 
     usesTilt,
     tiltDeg,
     tiltAuto,
+    tiltMaxDeg,
+    tiltLimited,
     tiltTargetM,
     isThermal,
     lensSource: p.sources.lens ?? 'ficha',

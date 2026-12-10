@@ -1,5 +1,5 @@
 import type { DORI } from '../types';
-import { DORI_COLOR, PERSON_HEIGHT_M } from './optics';
+import { DORI_COLOR, PERSON_HEIGHT_M, tiltText } from './optics';
 
 export interface SideViewInput {
   heightM: number;
@@ -89,7 +89,7 @@ export function sideViewSvg(i: SideViewInput): string {
   // Textos
   const t = (x: number, y: number, s: string, anchor = 'start', color = '#334155') =>
     parts.push(`<text x="${x}" y="${y}" font-family="Inter, sans-serif" font-size="10" fill="${color}" text-anchor="${anchor}">${s}</text>`);
-  t(camX + 6, camY - 8, `h ${f1(i.heightM)} m${i.usesTilt ? ` · ${f1(i.tiltDeg)}°` : ''}`);
+  t(camX + 6, camY - 8, `h ${f1(i.heightM)} m${i.usesTilt ? ` · ${tiltText(i.tiltDeg, f1)}` : ''}`);
   if (i.blindM > 0) t(X(i.blindM), H - 6, `ciega ${f1(i.blindM)} m`, 'middle', '#64748b');
   if (Number.isFinite(i.farM) && i.farM < i.dori.D) t(Math.min(X(i.farM), W - 4), H - 6, `máx ${f1(i.farM)} m`, 'end', '#b45309');
   else t(W - 4, H - 6, `D ${f1(i.dori.D)} m`, 'end', '#b45309');

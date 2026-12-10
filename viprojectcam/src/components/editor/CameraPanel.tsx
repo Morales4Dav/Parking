@@ -12,7 +12,7 @@ import { fmtM } from '../../lib/geo';
 import { sideViewSvg } from '../../lib/sideView';
 import { Kpi, NumField, Section, Slider, SourceBadge } from './ui';
 import { THERMAL_RESOLUTIONS, VISIBLE_RESOLUTIONS, defaultGeneric, type GenericSpec } from '../../lib/generic';
-import { SENSOR_WIDTH_MM } from '../../lib/optics';
+import { SENSOR_WIDTH_MM, tiltSlider, tiltText } from '../../lib/optics';
 import TargetSim from './TargetSim';
 import CameraView3D from './CameraView3D';
 import { BlindCoverChildNote, BlindCoverSection, ChannelsSection, StreetLinks, StreetViewFrame, TerrainInfoBox } from './CameraExtras';
@@ -230,7 +230,7 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
               <div className="max-h-full overflow-auto rounded-xl bg-white p-4 shadow-xl" onClick={(e) => e.stopPropagation()}>
                 <div className="mb-2 flex items-center gap-3">
                   <b>{cam.label} · {refOf(p)}</b>
-                  <span className="text-xs text-slate-500">Altura {n1(cam.heightM)} m · inclinación {n1(o.tiltDeg)}° · {cardinal(cam.bearingDeg)}</span>
+                  <span className="text-xs text-slate-500">Altura {n1(cam.heightM)} m · inclinación {tiltText(o.tiltDeg, n1)} · {cardinal(cam.bearingDeg)}</span>
                   <button className="ml-auto rounded-md border px-2 py-0.5 text-sm" onClick={() => setBig(false)}>Cerrar</button>
                 </div>
                 {viewMode === 'street' && project.base === 'mapa' ? (
@@ -247,7 +247,7 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
           <div className="card mx-3 mt-3 grid grid-cols-2 gap-x-4 gap-y-3 px-4 py-3.5">
             {([
               ['Altura', `${n1(cam.heightM)} m`, null],
-              ['Inclinación', o.usesTilt ? `${n1(o.tiltDeg)}°` : 'PTZ', o.usesTilt && o.tiltAuto ? 'auto' : null],
+              ['Inclinación', o.usesTilt ? tiltText(o.tiltDeg, n1) : 'PTZ', o.usesTilt && o.tiltAuto ? 'máx. útil' : null],
               [o.isThermal ? 'Detección persona' : 'Detección', fmtM(o.dori.D, 0), null],
               ['Zona ciega', o.usesTilt ? fmtM(o.blindM) : '—', null],
             ] as [string, string, string | null][]).map(([l, v, x]) => (
@@ -302,10 +302,11 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
           <Slider label="Altura" unit="m" min={1} max={15} step={0.1} value={cam.heightM} disabled={roInstall} onChange={(v) => up({ heightM: v })} />
           {o.usesTilt ? (
             <div>
-              <Slider label="Inclinación vertical" unit="°" min={0} max={90} step={0.5} value={Math.round(o.tiltDeg * 2) / 2} disabled={roInstall} onChange={(v) => up({ tiltDeg: v, tiltAuto: false })} />
-              <label className="flex items-center gap-1.5 text-[11px] text-slate-600" title="Apunta la cámara para que el borde superior de la imagen llegue a la distancia de detección">
-                <input type="checkbox" disabled={roInstall} checked={o.tiltAuto} onChange={(e) => up(e.target.checked ? { tiltAuto: true } : { tiltAuto: false, tiltDeg: Math.round(o.tiltDeg) })} />
-                Automática
+              <Slider label="Inclinación vertical" unit="°" min={tiltSlider(o).min} max={0} step={0.5} value={tiltSlider(o).value} disabled={roInstall} onChange={(v) => up({ tiltDeg: tiltSlider(o).toTilt(v), tiltAuto: false, tiltLimited: true })} />
+              <div className="text-[11px] text-slate-500">{`0° horizontal · máxima útil a esta altura: ${tiltText(o.tiltMaxDeg, n1)}`}</div>
+              <label className="flex items-center gap-1.5 text-[11px] text-slate-600" title="La inclinación más baja con la que el borde superior de la imagen aún llega a la distancia de detección; sigue a la altura">
+                <input type="checkbox" disabled={roInstall} checked={o.tiltAuto} onChange={(e) => up(e.target.checked ? { tiltAuto: true } : { tiltAuto: false, tiltLimited: true, tiltDeg: Math.round(o.tiltDeg) })} />
+                Máxima útil
               </label>
             </div>
           ) : (
@@ -351,7 +352,7 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
               {cs.sky.withWallsPct < 0.5
                 ? 'Toda la imagen es suelo: no se ve el horizonte.'
                 : `Sobre suelo llano ${Math.round(cs.sky.flatPct)} %${cs.sky.blockedByWalls ? `; los muros más altos que la cámara lo reducen a ${Math.round(cs.sky.withWallsPct)} %` : ''}.`}
-              {' '}Con {Math.round(o.vfovDeg / 2)}° o más de inclinación no se ve cielo.
+              {' '}{`Por debajo de −${Math.round(o.vfovDeg / 2)}° de inclinación no se ve cielo.`}
             </p>
           </div>
         )}
@@ -419,7 +420,7 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
             <li className="text-[11px] text-slate-500">* Noche = mín(día × {NIGHT_FACTOR}, alcance IR{p.irM ? ` ${p.irM} m` : ''}). Factor provisional, pendiente de validar con pruebas.</li>
             {Number.isFinite(o.farM) && o.farM < o.dori.D && (
               <li className="rounded bg-amber-50 px-2 py-1 text-xs text-amber-800">
-                Con {n1(o.tiltDeg)}° de inclinación el borde superior de la imagen toca el suelo a {fmtM(o.farM)}: el cono se recorta ahí. Baja la inclinación o marca «Automática».
+                {`Con ${tiltText(o.tiltDeg, n1)} de inclinación el borde superior de la imagen toca el suelo a ${fmtM(o.farM)}: el cono se recorta ahí. Acércala a la horizontal o marca «Máxima útil».`}
               </li>
             )}
           </ul>
@@ -487,7 +488,7 @@ function AnalyticsSection({ cs, readOnly, onChange }: {
           {a.vehicleM && <div className="flex justify-between"><span className="text-slate-600">Detección de vehículo</span><b>{fmtM(a.vehicleM, 0)}</b></div>}
           <div className="flex justify-between"><span className="text-slate-600">Zona ciega (altura {n1(cam.heightM)} m)</span><b>{fmtM(cs.optics.blindM)}</b></div>
           {a.reachM < a.rangeM - 0.5 && (
-            <div className="rounded bg-amber-50 px-2 py-1 text-xs text-amber-800">La inclinación ({n1(cs.optics.tiltDeg)}°) la recorta a {fmtM(a.reachM, 0)}: baja la inclinación para aprovecharla.</div>
+            <div className="rounded bg-amber-50 px-2 py-1 text-xs text-amber-800">{`La inclinación (${tiltText(cs.optics.tiltDeg, n1)}) la recorta a ${fmtM(a.reachM, 0)}: acércala a la horizontal para aprovecharla.`}</div>
           )}
           {a.product && (
             <p className="text-[11px] text-slate-500">

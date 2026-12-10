@@ -6,7 +6,7 @@ import type { PlacedCamera } from '../types';
 import { shownRange } from './scene';
 import {
   blindZone, blurFace, fractionAbove, blurPlate, cameraOptics, cardinal, computeDori, distanceForPpm,
-  doriFromSensor, doriLevelAt, focalForHfov, hfovFromSensor, hfovAtFocal, lensFromReference, ppmAt, sceneWidth,
+  doriFromSensor, doriLevelAt, focalForHfov, hfovFromSensor, hfovAtFocal, lensFromReference, ppmAt, sceneWidth, tiltSlider, tiltText,
 } from './optics';
 
 const prod = (id: string) => CATALOG.find((p) => p.id === id)!;
@@ -173,5 +173,30 @@ describe('simulación', () => {
     expect(cardinal(44)).toBe('NE');
     expect(cardinal(225)).toBe('SO');
     expect(cardinal(-90)).toBe('O');
+  });
+});
+
+describe('inclinación vertical (0° horizontal, negativo hacia abajo)', () => {
+  const P = 'DS-2CD2143G2-I(2.8MM)';
+  it('limitada a la máxima útil, que crece con la altura', () => {
+    const lo = cameraOptics(prod(P), cam(P, { heightM: 3, tiltDeg: 80, tiltAuto: false, tiltLimited: true }));
+    const hi = cameraOptics(prod(P), cam(P, { heightM: 10, tiltDeg: 80, tiltAuto: false, tiltLimited: true }));
+    expect(lo.tiltDeg).toBeCloseTo(lo.tiltMaxDeg, 6);
+    expect(hi.tiltMaxDeg).toBeGreaterThan(lo.tiltMaxDeg);
+    // en la máxima útil, el borde superior aún llega a la distancia de detección
+    expect(lo.farM).toBeGreaterThanOrEqual(lo.dori.D);
+  });
+  it('a −5° no se toca y las cámaras antiguas sin límite conservan su inclinación', () => {
+    expect(cameraOptics(prod(P), cam(P, { tiltDeg: 5, tiltAuto: false, tiltLimited: true })).tiltDeg).toBe(5);
+    expect(cameraOptics(prod(P), cam(P, { tiltDeg: 80, tiltAuto: false })).tiltDeg).toBe(80);
+  });
+  it('deslizador y texto', () => {
+    const o = cameraOptics(prod(P), cam(P, { tiltDeg: 5, tiltAuto: false, tiltLimited: true }));
+    const s = tiltSlider(o);
+    expect(s.value).toBe(-5);
+    expect(s.min).toBeLessThan(-20);
+    expect(s.toTilt(-90)).toBeCloseTo(o.tiltMaxDeg, 6);
+    expect(tiltText(5, String)).toBe('−5°');
+    expect(tiltText(0, String)).toBe('0°');
   });
 });

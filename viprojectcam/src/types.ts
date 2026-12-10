@@ -139,6 +139,8 @@ export interface PlacedCamera {
   tiltDeg?: number;
   /** Inclinación automática (por defecto): apunta a la distancia de detección. false = la fija el usuario. */
   tiltAuto?: boolean;
+  /** Inclinación fija limitada a la máxima útil (la que aún llega a la distancia de detección). Cámaras nuevas: true. */
+  tiltLimited?: boolean;
   focalMm?: number;
   hfovOverrideDeg?: number;
   targetDistanceM?: number;

@@ -957,7 +957,18 @@
 "El obstáculo corta la línea a {1} de {2}. Subiendo los dos mástiles unos {3} se despeja el 60 %.": "The obstacle cuts the line {1} from {2}. Raising both masts by about {3} clears 60 %.",
 "El peor punto está a {1} de {2}. Subiendo los dos mástiles unos {3} se despeja el 60 %.": "The worst point is {1} from {2}. Raising both masts by about {3} clears 60 %.",
 "automática: {1}° hacia {2}": "automatic: {1}° towards {2}",
-"automática: {1}°": "automatic: {1}°"
+"automática: {1}°": "automatic: {1}°",
+"0° horizontal · máxima útil a esta altura: {1}": "0° horizontal · maximum useful at this height: {1}",
+"Máxima útil": "Maximum useful",
+"máx. útil": "max. useful",
+" (máxima útil)": " (maximum useful)",
+"La inclinación más baja con la que el borde superior de la imagen aún llega a la distancia de detección; sigue a la altura": "The lowest tilt at which the top edge of the image still reaches the detection distance; follows the height",
+"Con {1} de inclinación el borde superior de la imagen toca el suelo a {2}: el cono se recorta ahí. Acércala a la horizontal o marca «Máxima útil».": "With {1} of tilt the top edge of the image touches the ground at {2}: the cone is cut there. Bring it closer to horizontal or tick «Maximum useful».",
+"La inclinación ({1}) la recorta a {2}: acércala a la horizontal para aprovecharla.": "The tilt ({1}) cuts it to {2}: bring it closer to horizontal to make use of it.",
+"Copia con el mismo producto y altura (Ctrl+D; o Ctrl+C y Ctrl+V para pegarlo donde esté el ratón)": "Copy with the same product and height (Ctrl+D; or Ctrl+C and Ctrl+V to paste it where the mouse is)",
+"Ctrl+C / Ctrl+V copia y pega el equipo donde esté el ratón; Ctrl+D lo duplica al lado.": "Ctrl+C / Ctrl+V copies and pastes the device where the mouse is; Ctrl+D duplicates it alongside.",
+"{1} copiado · Ctrl+V para pegarlo": "{1} copied · Ctrl+V to paste it",
+"Por debajo de −{1}° de inclinación no se ve cielo.": "Below −{1}° of tilt no sky is visible."
 },
 "it": {
 "· Uso interno Visiotech": "· Uso interno Visiotech",
@@ -1917,7 +1928,18 @@
 "El obstáculo corta la línea a {1} de {2}. Subiendo los dos mástiles unos {3} se despeja el 60 %.": "L'ostacolo taglia la linea a {1} da {2}. Alzando entrambi i pali di circa {3} si libera il 60 %.",
 "El peor punto está a {1} de {2}. Subiendo los dos mástiles unos {3} se despeja el 60 %.": "Il punto peggiore è a {1} da {2}. Alzando entrambi i pali di circa {3} si libera il 60 %.",
 "automática: {1}° hacia {2}": "automatico: {1}° verso {2}",
-"automática: {1}°": "automatico: {1}°"
+"automática: {1}°": "automatico: {1}°",
+"0° horizontal · máxima útil a esta altura: {1}": "0° orizzontale · massima utile a questa altezza: {1}",
+"Máxima útil": "Massima utile",
+"máx. útil": "max. utile",
+" (máxima útil)": " (massima utile)",
+"La inclinación más baja con la que el borde superior de la imagen aún llega a la distancia de detección; sigue a la altura": "L'inclinazione più bassa con cui il bordo superiore dell'immagine raggiunge ancora la distanza di rilevamento; segue l'altezza",
+"Con {1} de inclinación el borde superior de la imagen toca el suelo a {2}: el cono se recorta ahí. Acércala a la horizontal o marca «Máxima útil».": "Con {1} di inclinazione il bordo superiore dell'immagine tocca il suolo a {2}: il cono si taglia lì. Avvicinala all'orizzontale o seleziona «Massima utile».",
+"La inclinación ({1}) la recorta a {2}: acércala a la horizontal para aprovecharla.": "L'inclinazione ({1}) la riduce a {2}: avvicinala all'orizzontale per sfruttarla.",
+"Copia con el mismo producto y altura (Ctrl+D; o Ctrl+C y Ctrl+V para pegarlo donde esté el ratón)": "Copia con lo stesso prodotto e altezza (Ctrl+D; oppure Ctrl+C e Ctrl+V per incollarlo dove si trova il mouse)",
+"Ctrl+C / Ctrl+V copia y pega el equipo donde esté el ratón; Ctrl+D lo duplica al lado.": "Ctrl+C / Ctrl+V copia e incolla l'apparato dove si trova il mouse; Ctrl+D lo duplica accanto.",
+"{1} copiado · Ctrl+V para pegarlo": "{1} copiato · Ctrl+V per incollarlo",
+"Por debajo de −{1}° de inclinación no se ve cielo.": "Sotto −{1}° di inclinazione non si vede il cielo."
 },
 "pt": {
 "· Uso interno Visiotech": "· Uso interno Visiotech",
@@ -2877,7 +2899,18 @@
 "El obstáculo corta la línea a {1} de {2}. Subiendo los dos mástiles unos {3} se despeja el 60 %.": "O obstáculo corta a linha a {1} de {2}. Subindo os dois mastros cerca de {3} liberta-se 60 %.",
 "El peor punto está a {1} de {2}. Subiendo los dos mástiles unos {3} se despeja el 60 %.": "O pior ponto está a {1} de {2}. Subindo os dois mastros cerca de {3} liberta-se 60 %.",
 "automática: {1}° hacia {2}": "automática: {1}° para {2}",
-"automática: {1}°": "automática: {1}°"
+"automática: {1}°": "automática: {1}°",
+"0° horizontal · máxima útil a esta altura: {1}": "0° horizontal · máxima útil a esta altura: {1}",
+"Máxima útil": "Máxima útil",
+"máx. útil": "máx. útil",
+" (máxima útil)": " (máxima útil)",
+"La inclinación más baja con la que el borde superior de la imagen aún llega a la distancia de detección; sigue a la altura": "A inclinação mais baixa com que o bordo superior da imagem ainda chega à distância de deteção; acompanha a altura",
+"Con {1} de inclinación el borde superior de la imagen toca el suelo a {2}: el cono se recorta ahí. Acércala a la horizontal o marca «Máxima útil».": "Com {1} de inclinação o bordo superior da imagem toca o solo a {2}: o cone é cortado aí. Aproxime-a da horizontal ou marque «Máxima útil».",
+"La inclinación ({1}) la recorta a {2}: acércala a la horizontal para aprovecharla.": "A inclinação ({1}) corta-a a {2}: aproxime-a da horizontal para a aproveitar.",
+"Copia con el mismo producto y altura (Ctrl+D; o Ctrl+C y Ctrl+V para pegarlo donde esté el ratón)": "Copia com o mesmo produto e altura (Ctrl+D; ou Ctrl+C e Ctrl+V para colar onde estiver o rato)",
+"Ctrl+C / Ctrl+V copia y pega el equipo donde esté el ratón; Ctrl+D lo duplica al lado.": "Ctrl+C / Ctrl+V copia e cola o equipamento onde estiver o rato; Ctrl+D duplica-o ao lado.",
+"{1} copiado · Ctrl+V para pegarlo": "{1} copiado · Ctrl+V para colá-lo",
+"Por debajo de −{1}° de inclinación no se ve cielo.": "Abaixo de −{1}° de inclinação não se vê céu."
 },
 "de": {
 "· Uso interno Visiotech": "· Visiotech-intern",
@@ -3837,6 +3870,17 @@
 "El obstáculo corta la línea a {1} de {2}. Subiendo los dos mástiles unos {3} se despeja el 60 %.": "Das Hindernis schneidet die Linie {1} von {2} entfernt. Beide Masten um etwa {3} erhöhen, um 60 % freizulegen.",
 "El peor punto está a {1} de {2}. Subiendo los dos mástiles unos {3} se despeja el 60 %.": "Der ungünstigste Punkt liegt {1} von {2} entfernt. Beide Masten um etwa {3} erhöhen, um 60 % freizulegen.",
 "automática: {1}° hacia {2}": "automatisch: {1}° Richtung {2}",
-"automática: {1}°": "automatisch: {1}°"
+"automática: {1}°": "automatisch: {1}°",
+"0° horizontal · máxima útil a esta altura: {1}": "0° waagerecht · maximal sinnvoll in dieser Höhe: {1}",
+"Máxima útil": "Maximal sinnvoll",
+"máx. útil": "max. sinnvoll",
+" (máxima útil)": " (maximal sinnvoll)",
+"La inclinación más baja con la que el borde superior de la imagen aún llega a la distancia de detección; sigue a la altura": "Die tiefste Neigung, bei der die Bildoberkante noch die Erkennungsdistanz erreicht; folgt der Höhe",
+"Con {1} de inclinación el borde superior de la imagen toca el suelo a {2}: el cono se recorta ahí. Acércala a la horizontal o marca «Máxima útil».": "Bei {1} Neigung berührt die Bildoberkante den Boden bei {2}: Der Kegel wird dort abgeschnitten. Näher an die Waagerechte bringen oder «Maximal sinnvoll» wählen.",
+"La inclinación ({1}) la recorta a {2}: acércala a la horizontal para aprovecharla.": "Die Neigung ({1}) begrenzt sie auf {2}: Für volle Nutzung näher an die Waagerechte bringen.",
+"Copia con el mismo producto y altura (Ctrl+D; o Ctrl+C y Ctrl+V para pegarlo donde esté el ratón)": "Kopie mit gleichem Produkt und gleicher Höhe (Strg+D; oder Strg+C und Strg+V zum Einfügen an der Mausposition)",
+"Ctrl+C / Ctrl+V copia y pega el equipo donde esté el ratón; Ctrl+D lo duplica al lado.": "Strg+C / Strg+V kopiert das Gerät und fügt es an der Mausposition ein; Strg+D dupliziert es daneben.",
+"{1} copiado · Ctrl+V para pegarlo": "{1} kopiert · Strg+V zum Einfügen",
+"Por debajo de −{1}° de inclinación no se ve cielo.": "Unter −{1}° Neigung ist kein Himmel zu sehen."
 }
 }

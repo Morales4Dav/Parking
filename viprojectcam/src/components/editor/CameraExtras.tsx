@@ -3,7 +3,7 @@ import type { Floor, PlacedCamera, Project } from '../../types';
 import { useStore } from '../../store/store';
 import { refOf } from '../../data/catalog';
 import { channelStates, cameraState, terrainOn, type CameraState } from '../../lib/scene';
-import { DORI_COLOR, DORI_LABEL, DORI_ORDER, cardinal, normalizeBearing } from '../../lib/optics';
+import { DORI_COLOR, DORI_LABEL, DORI_ORDER, cardinal, normalizeBearing, tiltSlider, tiltText } from '../../lib/optics';
 import { fmtM } from '../../lib/geo';
 import { coverTargetM } from '../../lib/blindCover';
 import { terrainUnavailable } from '../../lib/terrain';
@@ -74,10 +74,10 @@ export function ChannelsSection({ cs, floor, project, readOnly, activeCh = null 
                 )}
                 {!spec.linked && o.usesTilt && (
                   <div className="mt-1">
-                    <Slider label="Inclinación" unit="°" min={0} max={90} step={0.5} value={Math.round(o.tiltDeg * 2) / 2} disabled={ro} onChange={(v) => setCh(i, { tiltDeg: v, tiltAuto: false })} />
+                    <Slider label="Inclinación" unit="°" min={tiltSlider(o).min} max={0} step={0.5} value={tiltSlider(o).value} disabled={ro} onChange={(v) => setCh(i, { tiltDeg: tiltSlider(o).toTilt(v), tiltAuto: false })} />
                     <label className="flex items-center gap-1.5 text-[11px] text-slate-600">
                       <input type="checkbox" disabled={ro} checked={o.tiltAuto} onChange={(e) => setCh(i, e.target.checked ? { tiltAuto: true } : { tiltAuto: false, tiltDeg: Math.round(o.tiltDeg) })} />
-                      Automática
+                      Máxima útil
                     </label>
                   </div>
                 )}
@@ -126,7 +126,7 @@ export function BlindCoverSection({ cs, floor, project, readOnly }: { cs: Camera
       {cam.blindCover && ccs && (
         <div className="mt-2 space-y-1 text-sm">
           <div className="flex justify-between"><span className="text-slate-600">Cámara añadida</span><b>{refOf(ccs.product)}</b></div>
-          <div className="flex justify-between"><span className="text-slate-600">Montaje</span><b>Girada 90° · {n1(ccs.optics.tiltDeg)}° hacia abajo</b></div>
+          <div className="flex justify-between"><span className="text-slate-600">Montaje</span><b>Girada 90° · {tiltText(ccs.optics.tiltDeg, n1)}</b></div>
           <div className="flex justify-between"><span className="text-slate-600">Cubre en el suelo</span><b>de {fmtM(ccs.optics.blindM)} a {Number.isFinite(ccs.optics.farM) ? fmtM(ccs.optics.farM) : '∞'}</b></div>
           <div className="flex justify-between"><span className="text-slate-600">Zona ciega de la principal</span><b>{fmtM(cs.optics.blindM)}</b></div>
           {ccs.optics.farM >= cs.optics.blindM ? (

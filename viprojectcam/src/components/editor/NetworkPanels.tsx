@@ -6,7 +6,7 @@ import type { Floor, LinkMedium, Markup, NetLink, NetNode, Project } from '../..
 import { useStore } from '../../store/store';
 import { MEDIUM_COLOR, MEDIUM_LABEL, NET_KIND_LABEL, netProduct, netProductsOf, type NetProduct } from '../../data/network';
 import { DEFAULT_SLACK, RADIO_PRACTICAL, analyzeNetwork, endpoint, radioProfile, fresnelM, type RadioProfile, type LinkInfo, radioBearing, radioOf, radioRealMbps, type Issue } from '../../lib/network';
-import { fmtM } from '../../lib/geo';
+import { dest, fmtM } from '../../lib/geo';
 import { SHAPE_LABEL, shapeMeasure } from '../../lib/shapes';
 import { NumField, Section, Slider } from './ui';
 
@@ -124,7 +124,18 @@ export function NodePanel({ node, project, floor, readOnly }: { node: NetNode; p
           <span className="label">Notas</span>
           <textarea className="input" rows={2} disabled={readOnly} value={node.notes ?? ''} onChange={(e) => updateNode(node.id, { notes: e.target.value || undefined })} />
         </label>
-        {!readOnly && <button className="btn-ghost mt-4 text-red-600" onClick={() => removeNode(node.id)}>Eliminar equipo</button>}
+        {!readOnly && (
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button className="btn-ghost" title="Copia con el mismo producto y altura (Ctrl+D; o Ctrl+C y Ctrl+V para pegarlo donde esté el ratón)" onClick={() => {
+              const { id: _i, label: _l, ...rest } = node;
+              const s = useStore.getState();
+              const id = s.addNode({ ...JSON.parse(JSON.stringify(rest)), position: dest(node.position, 5, 90) });
+              s.select({ kind: 'node', id });
+            }}>Duplicar</button>
+            <button className="btn-ghost text-red-600" onClick={() => removeNode(node.id)}>Eliminar equipo</button>
+          </div>
+        )}
+        {!readOnly && <p className="mt-2 text-[11px] text-slate-500">Ctrl+C / Ctrl+V copia y pega el equipo donde esté el ratón; Ctrl+D lo duplica al lado.</p>}
       </Section>
       <Section title="Validación">
         <IssueList issues={issues} />

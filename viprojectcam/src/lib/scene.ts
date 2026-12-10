@@ -40,7 +40,8 @@ export function terrainOptics(cam: PlacedCamera, o: CameraOptics): { optics: Cam
   let optics = o;
   if (o.usesTilt) {
     let tilt = o.tiltDeg;
-    if (o.tiltAuto) {
+    let tiltMax = o.tiltMaxDeg;
+    if (o.tiltAuto || o.tiltLimited) {
       const D = Math.min(o.tiltTargetM ?? o.dori.D, maxM);
       // El borde superior de la imagen tiene que pasar por encima de la cabeza de una persona en TODO el
       // recorrido hasta D (no solo en D): si el terreno baja a lo lejos, el suelo cercano no debe cortar la imagen.
@@ -49,12 +50,13 @@ export function terrainOptics(cam: PlacedCamera, o: CameraOptics): { optics: Cam
         if (ray.d[k] < 3) continue;
         dep = Math.min(dep, Math.atan((eye - ray.g[k] - PERSON_HEIGHT_M) / ray.d[k]));
       }
-      tilt = Math.max(-30, Math.min(89, (dep * 180) / Math.PI + o.vfovDeg / 2));
+      tiltMax = Math.max(-30, Math.min(89, (dep * 180) / Math.PI + o.vfovDeg / 2));
+      tilt = o.tiltAuto ? tiltMax : Math.min(o.tiltDeg, Math.max(tiltMax, 0));
     }
     const lower = tilt + o.vfovDeg / 2;
     const blindM = lower >= 90 ? 0 : Math.min(rayHit(ray, eye, lower), maxM);
     const farM = rayHit(ray, eye, tilt - o.vfovDeg / 2);
-    optics = { ...o, tiltDeg: tilt, blindM, farM, reachM: Math.min(o.dori.D, farM) };
+    optics = { ...o, tiltDeg: tilt, tiltMaxDeg: tiltMax, blindM, farM, reachM: Math.min(o.dori.D, farM) };
   }
   const k = ray.visible.findIndex((v, i) => !v && ray.d[i] > optics.blindM && ray.d[i] < optics.reachM);
   return {

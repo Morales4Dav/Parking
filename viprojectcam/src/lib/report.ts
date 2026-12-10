@@ -4,7 +4,7 @@ import type { GeoJSONSource, Map as MlMap } from 'maplibre-gl';
 import type { Project, User } from '../types';
 import { CATEGORY_LABEL, FORM_LABEL, refOf } from '../data/catalog';
 import { buildScene, sceneBounds, type CameraState } from './scene';
-import { DORI_COLOR, DORI_LABEL, DORI_ORDER, DORI_PPM, SOURCE_LABEL, cardinal, platePixels } from './optics';
+import { DORI_COLOR, DORI_LABEL, DORI_ORDER, DORI_PPM, SOURCE_LABEL, cardinal, platePixels, tiltText } from './optics';
 import { distM } from './geo';
 import { sideViewSvg } from './sideView';
 import { budgetLines } from './budget';
@@ -335,7 +335,7 @@ export async function generateReport(
         `${CATEGORY_LABEL[s.product.category]} ${FORM_LABEL[s.product.form].toLowerCase()}`,
         `${s.cam.position.lat.toFixed(5)}, ${s.cam.position.lng.toFixed(5)}`,
         `${f1(s.cam.heightM)} m`,
-        s.optics.usesTilt ? `${f1(s.optics.tiltDeg)}°` : 'PTZ',
+        s.optics.usesTilt ? tiltText(s.optics.tiltDeg, f1) : 'PTZ',
         `${Math.round(s.cam.bearingDeg)}° ${cardinal(s.cam.bearingDeg)}`,
         lensOf(s),
         keyRange(s),
@@ -387,7 +387,7 @@ export async function generateReport(
       const shown = s.shownM;
       const clip = (d: number) => Math.min(d, shown);
       const cut = shown < o.dori.D - 0.5;
-      const cutWhy = s.cam.displayRange ? 'acortado a mano en el plano' : o.farM < o.dori.D ? `limitado por la inclinación (${f1(o.tiltDeg)}°)` : '';
+      const cutWhy = s.cam.displayRange ? 'acortado a mano en el plano' : o.farM < o.dori.D ? `limitado por la inclinación (${tiltText(o.tiltDeg, f1)})` : '';
       const svW = 340, svH = 130;
       const sv = await svgToPng(sideViewSvg({
         heightM: s.cam.heightM, tiltDeg: o.tiltDeg, vfovDeg: o.vfovDeg, dori: { I: clip(o.dori.I), R: clip(o.dori.R), O: clip(o.dori.O), D: clip(o.dori.D) }, blindM: o.blindM, farM: Math.min(o.farM, shown),
@@ -413,7 +413,7 @@ export async function generateReport(
       y = subTitle(doc, 'Instalación', X + 38, 36);
       kv(doc, [
         ['Altura', `${f1(s.cam.heightM)} m`],
-        ['Inclinación', o.usesTilt ? `${f1(o.tiltDeg)}°${o.tiltAuto ? ' (automática)' : ''}` : 'PTZ (no aplica)'],
+        ['Inclinación', o.usesTilt ? `${tiltText(o.tiltDeg, f1)}${o.tiltAuto ? ' (máxima útil)' : ''}` : 'PTZ (no aplica)'],
         ['Orientación', `${Math.round(s.cam.bearingDeg)}° ${cardinal(s.cam.bearingDeg)}`],
         ['Coordenadas', `${s.cam.position.lat.toFixed(5)}, ${s.cam.position.lng.toFixed(5)}`],
         ['Cielo en la imagen', s.sky ? `${Math.round(s.sky.withWallsPct)} %` : '-'],

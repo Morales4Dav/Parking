@@ -19,6 +19,8 @@ import { defaultCamera } from './placement';
 
 /** Portapapeles de cámaras (Ctrl+C / Ctrl+V): vale entre proyectos de la misma pestaña. */
 let camClipboard: { cam: Omit<PlacedCamera, 'id' | 'label'>; pasted: number } | null = null;
+/** Portapapeles de equipos de red (switch, rack, caja, radio). El último que se copia (cámara o equipo) es el que se pega. */
+let nodeClipboard: { node: Omit<NetNode, 'id' | 'label'>; pasted: number } | null = null;
 /** Última posición del ratón sobre el mapa (null si está fuera). */
 let mouseOnMap: LatLng | null = null;
 
@@ -625,6 +627,20 @@ export default function MapView({ project, floor, readOnly }: { project: Project
         s.duplicateCamera(s.selection.id);
         return;
       }
+      const pasteNode = (src: Omit<NetNode, 'id' | 'label'>, n: number) => {
+        const at = mouseOnMap ?? dest(src.position, 5 * n, 90);
+        const id = s.addNode({ ...JSON.parse(JSON.stringify(src)), position: at });
+        s.select({ kind: 'node', id });
+      };
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd' && s.selection?.kind === 'node' && !live.current.readOnly) {
+        const n = live.current.floor.nodes?.find((x) => x.id === s.selection!.id);
+        if (!n) return;
+        e.preventDefault();
+        const { id: _i, label: _l, ...rest } = n;
+        const id = s.addNode({ ...JSON.parse(JSON.stringify(rest)), position: dest(n.position, 5, 90) });
+        s.select({ kind: 'node', id });
+        return;
+      }
       // Copiar y pegar cámaras (Ctrl+C / Ctrl+V), como Duplicar pero donde quieras
       const mod = e.ctrlKey || e.metaKey;
       if (mod && e.key.toLowerCase() === 'c' && s.selection?.kind === 'camera' && !window.getSelection()?.toString()) {
@@ -633,8 +649,25 @@ export default function MapView({ project, floor, readOnly }: { project: Project
         const src = cam.parentId ? live.current.floor.devices.find((d) => d.id === cam.parentId) ?? cam : cam;
         const { id: _i, label: _l, locked: _k, parentId: _p, ...rest } = src;
         camClipboard = { cam: JSON.parse(JSON.stringify(rest)), pasted: 0 };
+        nodeClipboard = null;
         e.preventDefault();
         s.showToast(`${src.label} copiada · Ctrl+V para pegarla`);
+        return;
+      }
+      if (mod && e.key.toLowerCase() === 'c' && s.selection?.kind === 'node' && !window.getSelection()?.toString()) {
+        const n = live.current.floor.nodes?.find((x) => x.id === s.selection!.id);
+        if (!n) return;
+        const { id: _i, label: _l, ...rest } = n;
+        nodeClipboard = { node: JSON.parse(JSON.stringify(rest)), pasted: 0 };
+        camClipboard = null;
+        e.preventDefault();
+        s.showToast(`${n.label} copiado · Ctrl+V para pegarlo`);
+        return;
+      }
+      if (mod && e.key.toLowerCase() === 'v' && nodeClipboard && !live.current.readOnly) {
+        e.preventDefault();
+        nodeClipboard.pasted++;
+        pasteNode(nodeClipboard.node, nodeClipboard.pasted);
         return;
       }
       if (mod && e.key.toLowerCase() === 'v' && camClipboard && !live.current.readOnly) {

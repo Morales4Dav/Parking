@@ -2,6 +2,9 @@ import type { Floor, LatLng, PlacedCamera, Project } from '../../types';
 import { productById } from '../../data/catalog';
 import { GENERIC_ID, defaultGeneric } from '../../lib/generic';
 
+/** Inclinación con la que se coloca toda cámara nueva (grados bajo la horizontal). */
+export const DEFAULT_TILT_DEG = 5;
+
 /** Cámara nueva con valores por defecto, o un mensaje si no se puede colocar. */
 export function defaultCamera(productId: string, position: LatLng, project: Project, floor: Floor): Omit<PlacedCamera, 'id' | 'label'> | string {
   if (project.base === 'plano' && !floor.overlays.some((o) => o.calibration)) {
@@ -10,18 +13,19 @@ export function defaultCamera(productId: string, position: LatLng, project: Proj
   // Cámara genérica: «GENERICA:visible» o «GENERICA:termica»
   if (productId.startsWith(GENERIC_ID)) {
     const kind = productId.endsWith('termica') ? 'termica' : 'visible';
-    return { productId: GENERIC_ID, generic: defaultGeneric(kind), position, bearingDeg: 0, heightM: kind === 'termica' ? 4 : 3.5, tiltDeg: 0, tiltAuto: true };
+    return { productId: GENERIC_ID, generic: defaultGeneric(kind), position, bearingDeg: 0, heightM: kind === 'termica' ? 4 : 3.5, tiltDeg: DEFAULT_TILT_DEG, tiltAuto: false, tiltLimited: true };
   }
   const p = productById(productId);
   if (!p) return 'Producto no encontrado en el catálogo';
-  const tilt = p.category === 'ptz' ? undefined : p.category === 'termica' ? 8 : p.category === 'lpr' ? 20 : 25;
   return {
     productId,
     position,
     bearingDeg: 0,
     heightM: p.category === 'termica' ? 4 : 3.5,
-    tiltDeg: tilt,
-    tiltAuto: true,
+    // Todas empiezan 5° por debajo de la horizontal; el usuario la baja hasta la máxima útil
+    tiltDeg: p.category === 'ptz' ? undefined : DEFAULT_TILT_DEG,
+    tiltAuto: false,
+    tiltLimited: true,
     focalMm: p.lens.minMm,
   };
 }
