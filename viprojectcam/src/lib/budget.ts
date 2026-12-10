@@ -4,10 +4,11 @@ import { analyticsById } from '../data/analytics';
 import { resolveAnalytics } from './analytics';
 import { MEDIUM_LABEL, NET_KIND_LABEL, netProduct } from '../data/network';
 import { analyzeNetwork } from './network';
+import { planRecording } from './recording';
 
 /** De momento el presupuesto solo lista cámaras IP (sin soportes, cajas, grabadores ni licencias). */
-export type BudgetCategory = 'Cámaras' | 'Analítica' | 'Comunicaciones';
-export const BUDGET_CATEGORIES: BudgetCategory[] = ['Cámaras', 'Analítica', 'Comunicaciones'];
+export type BudgetCategory = 'Cámaras' | 'Grabación' | 'Analítica' | 'Comunicaciones';
+export const BUDGET_CATEGORIES: BudgetCategory[] = ['Cámaras', 'Grabación', 'Analítica', 'Comunicaciones'];
 
 export interface BudgetLine {
   key: string;
@@ -50,7 +51,7 @@ export function budgetLines(project: Project): BudgetLine[] {
       units: project.budgetUnits?.[key] ?? labels.length,
     };
   });
-  return [...cameraLines, ...analyticsLines(project), ...networkLines(project)];
+  return [...cameraLines, ...recorderLines(project), ...analyticsLines(project), ...networkLines(project)];
 }
 
 /** Servidores mínimos que cubren n canales (de mayor a menor). */
@@ -137,4 +138,20 @@ function networkLines(project: Project): BudgetLine[] {
     }
   }
   return lines;
+}
+
+/** Grabación: el grabador recomendado (o el elegido) y sus discos. */
+function recorderLines(project: Project): BudgetLine[] {
+  const plan = planRecording(project);
+  const c = plan.chosen;
+  if (!c) return [];
+  const push = (key: string, ref: string, desc: string, units: number): BudgetLine => ({
+    key, category: 'Grabación', reference: ref, description: desc, cameras: [], origin: 'Del plano', computedUnits: units, units: project.budgetUnits?.[key] ?? units,
+  });
+  const n = c.nvr;
+  const bays = n.hdd ?? 1;
+  return [
+    push(`rec:${n.id}`, n.id, `${n.description ?? `Grabador ${n.brand}`} · ${plan.channels === 1 ? '1 canal' : `${plan.channels} canales`} en el plano`, c.units),
+    push(`rec:hdd${c.disks.sizeTB}`, `Disco duro ${c.disks.sizeTB} TB (genérico)`, `Disco duro de videovigilancia ${c.disks.sizeTB} TB · ${c.disks.n} de ${bays} ${bays === 1 ? 'bahía' : 'bahías'} por grabador · ${plan.days} días`, c.disks.n * c.units),
+  ];
 }

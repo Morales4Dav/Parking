@@ -24,7 +24,7 @@ export interface Share {
   permission: 'ver' | 'editar';
 }
 
-export type Codec = 'H.264' | 'H.264+' | 'H.265' | 'H.265+';
+export type Codec = 'H.264' | 'H.264+' | 'H.265' | 'H.265+' | 'U-Code';
 
 export interface Project {
   id: string;
@@ -45,7 +45,8 @@ export interface Project {
   /** Relieve del terreno (modelo de elevaciones) en proyectos sobre mapa. Por defecto, activado. */
   terrain?: boolean;
   /** Grabación: días que se guardan y códec (para el grabador y los discos). */
-  recording?: { days?: number; codec?: Codec };
+  /** Grabación: días, códec y grabador (marca, serie y, si se elige a mano, la referencia). */
+  recording?: { days?: number; codec?: Codec; brand?: string; series?: string; nvrId?: string };
   /** Miniatura del plano del cliente (JPEG pequeño) para la tarjeta del proyecto. */
   thumb?: string;
   /** Plano del que se sacó la miniatura (para regenerarla si cambia). */

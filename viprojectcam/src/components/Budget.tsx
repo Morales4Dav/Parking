@@ -5,7 +5,7 @@ import AppHeader, { ProjectSteps } from './AppHeader';
 import CameraIcon from './CameraIcon';
 import ProductThumb from './ProductThumb';
 import { CATALOG, refOf } from '../data/catalog';
-import { CODECS, DEFAULT_CODEC, DEFAULT_DAYS, recommendNvr, recordingNeeds } from '../lib/recording';
+import { ANY_SERIES, CODEC_HINT, DEFAULT_DAYS, codecsFor, defaultSeries, nvrBrands, planRecording, seriesFor } from '../lib/recording';
 import type { Codec } from '../types';
 
 export default function Budget() {
@@ -106,48 +106,97 @@ export default function Budget() {
   );
 }
 
-/** Grabador recomendado (misma marca que las cámaras) y discos para los días de grabación. */
+/**
+ * Grabador y discos: marca (Uniview por defecto) y serie (la 5 en Uniview), canales de todas las cámaras
+ * (las multilente cuentan cada lente), almacenamiento total y el grabador con sus discos, que se puede cambiar.
+ */
 function RecorderCard() {
   const project = useOpenProject()!;
   const user = useCurrentUser();
   const editable = canEdit(project, user);
   const { updateProject } = useStore.getState();
-  const days = project.recording?.days ?? DEFAULT_DAYS;
-  const codec = project.recording?.codec ?? DEFAULT_CODEC;
-  const set = (r: { days?: number; codec?: Codec }) => updateProject(project.id, (p) => ({ recording: { ...(p.recording ?? {}), ...r } }));
-  const picks = recordingNeeds(project, codec).map((n) => recommendNvr(n, days));
+  const plan = planRecording(project);
+  const set = (r: NonNullable<typeof project.recording>) => updateProject(project.id, (p) => ({ recording: { ...(p.recording ?? {}), ...r } }));
   const fmt = (v: number, d = 1) => v.toLocaleString('es-ES', { maximumFractionDigits: d });
+  const c = plan.chosen;
+  const multi = plan.cams.filter((x) => x.channels > 1);
+  const brands = nvrBrands();
+  const series = seriesFor(plan.brand);
   return (
     <div className="card px-5 py-4 text-sm">
       <h2 className="font-title text-[17px] font-semibold text-vt-ink">Grabador y discos</h2>
       <div className="mt-2 grid grid-cols-2 gap-2">
+        <label className="text-[12px] text-vt-mute">Marca del grabador
+          <select className="input mt-0.5" disabled={!editable} value={plan.brand} onChange={(e) => set({ brand: e.target.value, series: defaultSeries(e.target.value), nvrId: undefined })}>
+            {brands.map((b) => <option key={b} value={b}>{b}</option>)}
+          </select>
+        </label>
+        <label className="text-[12px] text-vt-mute">Serie
+          <select className="input mt-0.5" disabled={!editable} value={plan.series} onChange={(e) => set({ series: e.target.value, nvrId: undefined })}>
+            <option value={ANY_SERIES}>Cualquiera</option>
+            {series.map((x) => <option key={x} value={x}>{x === defaultSeries(plan.brand) ? `${x} (recomendada)` : x}</option>)}
+          </select>
+        </label>
         <label className="text-[12px] text-vt-mute">Días de grabación
-          <input type="number" min={1} max={365} className="input mt-0.5" disabled={!editable} value={days} onChange={(e) => set({ days: Math.max(1, Math.min(365, Number(e.target.value) || DEFAULT_DAYS)) })} />
+          <input type="number" min={1} max={365} className="input mt-0.5" disabled={!editable} value={plan.days} onChange={(e) => set({ days: Math.max(1, Math.min(365, Number(e.target.value) || DEFAULT_DAYS)) })} />
         </label>
         <label className="text-[12px] text-vt-mute">Códec
-          <select className="input mt-0.5" disabled={!editable} value={codec} onChange={(e) => set({ codec: e.target.value as Codec })}>
-            {CODECS.map((c) => <option key={c} value={c}>{c}</option>)}
+          <select className="input mt-0.5" disabled={!editable} value={plan.codec} title={CODEC_HINT[plan.codec]} onChange={(e) => set({ codec: e.target.value as Codec })}>
+            {codecsFor(plan.brand).map((x) => <option key={x} value={x}>{x}</option>)}
           </select>
         </label>
       </div>
-      {!picks.length && <p className="mt-3 text-vt-mute">Coloca cámaras en el plano para calcularlo.</p>}
-      {picks.map((k) => (
-        <div key={k.need.brand} className="mt-3 border-t border-vt-line pt-3">
-          <div className="text-[12px] text-vt-mute">{k.need.brand} · <span>{k.need.channels === 1 ? '1 canal' : `${k.need.channels} canales`}</span> · {fmt(k.need.mbps)} Mbps · {k.need.cams.join(', ')}</div>
-          {k.nvr ? (
-            <>
-              <div className="mt-1 font-title text-[16px] font-semibold text-vt-ink">{k.nvr.id}</div>
-              <div className="text-[12px] text-[#8a8a8a]"><span>{`${k.nvr.channels} canales`}</span>{k.nvr.inMbps ? <span>{` · ${k.nvr.inMbps} Mbps de entrada`}</span> : ''} · <span>{(k.nvr.hdd ?? 1) === 1 ? '1 bahía' : `${k.nvr.hdd} bahías`}</span>{k.nvr.hddMaxTB ? <span>{` de hasta ${k.nvr.hddMaxTB} TB`}</span> : ''}{k.nvr.poe ? ` · ${k.nvr.poe} PoE` : ''}</div>
-              <div className="mt-1.5 flex justify-between"><span>Disco para {days} días</span><b>{fmt(k.storageTB)} TB → {k.disks!.n} × {k.disks!.sizeTB} TB</b></div>
-            </>
-          ) : (
-            <div className="mt-1 flex justify-between"><span>Disco para {days} días</span><b>{fmt(k.storageTB)} TB</b></div>
-          )}
-          {k.note && <div className="mt-1.5 rounded bg-amber-50 px-2 py-1 text-[11.5px] text-amber-800">{k.note}</div>}
-        </div>
-      ))}
+      {!plan.channels ? (
+        <p className="mt-3 text-vt-mute">Coloca cámaras en el plano para calcularlo.</p>
+      ) : (
+        <>
+          <div className="mt-3 rounded-lg bg-vt-soft px-3 py-2.5">
+            <div className="text-[12px] text-vt-mute">Almacenamiento total necesario</div>
+            <div className="font-title text-[28px] font-semibold leading-tight text-vt-red">{fmt(plan.storageTB)} TB</div>
+            <div className="text-[12px] text-[#6f6f6f]">
+              <span>{plan.channels === 1 ? '1 canal' : `${plan.channels} canales`}</span> · {fmt(plan.mbps)} Mbps · <span>{plan.days === 1 ? '1 día' : `${plan.days} días`}</span> · {plan.codec}
+            </div>
+            {multi.length > 0 && (
+              <div className="mt-1 text-[11.5px] text-[#6f6f6f]">
+                {`Multilente (un canal por lente): ${multi.map((m) => `${m.label} ×${m.channels}`).join(', ')}`}
+              </div>
+            )}
+          </div>
+          {c ? (
+            <div className="mt-3">
+              <div className="text-[12px] text-vt-mute">Grabador recomendado</div>
+              <div className="font-title text-[16px] font-semibold text-vt-ink">{c.units > 1 ? `${c.units} × ` : ''}{c.nvr.id}</div>
+              <div className="text-[12px] text-[#8a8a8a]">
+                <span>{`${c.nvr.channels} canales`}</span>
+                {c.nvr.inMbps ? <span>{` · ${c.nvr.inMbps} Mbps de entrada`}</span> : ''}
+                {' · '}<span>{(c.nvr.hdd ?? 1) === 1 ? '1 bahía' : `${c.nvr.hdd} bahías`}</span>
+                {c.nvr.hddMaxTB ? <span>{` de hasta ${c.nvr.hddMaxTB} TB`}</span> : ''}
+              </div>
+              <div className="mt-2 flex items-baseline justify-between gap-2 rounded-lg border border-vt-line px-3 py-2">
+                <span>{c.units > 1 ? 'Discos por grabador' : 'Discos'}</span>
+                <b className="text-[15px]">{c.disks.n} × {c.disks.sizeTB} TB</b>
+              </div>
+              <div className="mt-1 text-[11.5px] text-[#8a8a8a]">
+                {`Instalados ${fmt(c.installedTB, 0)} TB para ${fmt(plan.storageTB)} TB necesarios. El máximo por bahía sale de la ficha del grabador.`}
+              </div>
+              {plan.options.length > 1 && (
+                <label className="mt-2 block text-[12px] text-vt-mute">Otro grabador compatible
+                  <select className="input mt-0.5" disabled={!editable} value={c.nvr.id} onChange={(e) => set({ nvrId: e.target.value === plan.options[0].nvr.id ? undefined : e.target.value })}>
+                    {plan.options.map((o, i) => (
+                      <option key={o.nvr.id} value={o.nvr.id}>
+                        {`${i === 0 ? '★ ' : ''}${o.units > 1 ? `${o.units} × ` : ''}${o.nvr.id} · ${o.nvr.channels} CH · ${o.nvr.hdd ?? 1}×${o.nvr.hddMaxTB ?? '?'} TB → ${o.disks.n}×${o.disks.sizeTB} TB`}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </div>
+          ) : null}
+          {plan.notes.map((n) => <div key={n} className="mt-2 rounded bg-amber-50 px-2 py-1 text-[11.5px] text-amber-800">{n}</div>)}
+        </>
+      )}
       <p className="mt-3 text-[11px] leading-snug text-[#8a8a8a]">
-        El más pequeño de la misma marca que cumple canales, ancho de banda y disco (sin precios todavía). Estimación con grabación continua 24 h a 25 fps y actividad media; con detección de movimiento o escenas tranquilas ocupa menos.
+        Se busca el grabador más ajustado de la marca y serie elegidas que cubre los canales, el ancho de banda de entrada y el almacenamiento con el menor número de discos. Estimación con grabación continua 24 h a 25 fps y actividad media; con detección de movimiento o escenas tranquilas ocupa menos. Sin precios todavía.
       </p>
     </div>
   );

@@ -3,7 +3,7 @@ import { netProduct, type RadioSpec } from '../data/network';
 import { productFor } from '../data/catalog';
 import { bearingDeg, angleDiff, dest, distM, sectorRing, segmentCrossesWall, toLocal, toPos } from './geo';
 import { elevationAt } from './terrain';
-import { channelMbps, DEFAULT_CODEC } from './recording';
+import { channelMbps, projectCodec } from './recording';
 import { terrainOn } from './scene';
 
 /** Holgura por defecto del recorrido real del cable sobre la recta. */
@@ -53,7 +53,7 @@ export const earthBulgeM = (d1: number, d2: number) => (d1 * d2) / (2 * 8.5e6);
 export const cameraMbps = (cam: PlacedCamera, project: Project) => {
   const p = productFor(cam);
   if (!p) return 0;
-  const codec = project.recording?.codec ?? DEFAULT_CODEC;
+  const codec = projectCodec(project);
   return channelMbps(p, codec) * (1 + (p.channels?.length ?? 0));
 };
 
@@ -92,46 +92,72 @@ export interface NetworkReport {
   cable: { medium: LinkMedium; productId: string; meters: number; count: number }[];
 }
 
-/** Despeje de Fresnel de un radioenlace con relieve (si está disponible) y muros. */
-function fresnelClearance(project: Project, floor: Floor, a: Endpoint, b: Endpoint, ghz: number): number | null {
+/** Perfil de un radioenlace: suelo (con curvatura), muros que cruza y línea entre antenas. */
+export interface RadioProfile {
+  D: number;
+  /** Cota de la antena de cada extremo (suelo + altura), en m. */
+  ha: number;
+  hb: number;
+  /** Suelo en cada punto: cota del terreno + abombamiento de la Tierra. */
+  pts: { d: number; g: number }[];
+  /** Muros y vallas que cruza: distancia, suelo y cota de su borde superior. */
+  walls: { d: number; g: number; top: number }[];
+  ghz: number;
+  terrain: boolean;
+  /** Peor despeje (1 = toda la 1.ª zona libre; < 0 = sin visión directa) y dónde ocurre. */
+  worst: number;
+  worstD: number;
+}
+
+export function radioProfile(project: Project, floor: Floor, a: { position: LatLng; heightM: number }, b: { position: LatLng; heightM: number }, ghz: number): RadioProfile | null {
   const D = distM(a.position, b.position);
-  if (D < 1) return 1;
   const useTerrain = terrainOn(project);
   const ea = useTerrain ? elevationAt(a.position) : 0;
   const eb = useTerrain ? elevationAt(b.position) : 0;
   if (ea == null || eb == null) return null;
   const ha = ea + a.heightM;
   const hb = eb + b.heightM;
-  let worst = Infinity;
-  const N = Math.min(80, Math.max(12, Math.round(D / 10)));
   const brg = bearingDeg(a.position, b.position);
+  const N = Math.min(120, Math.max(12, Math.round(D / 10)));
+  const pts: RadioProfile['pts'] = [{ d: 0, g: ea }];
+  let worst = Infinity;
+  let worstD = 0;
+  const check = (d1: number, top: number) => {
+    if (D < 1) return;
+    const line = ha + ((hb - ha) * d1) / D;
+    const c = (line - top) / fresnelM(Math.max(d1, 0.1), Math.max(D - d1, 0.1), ghz);
+    if (c < worst) { worst = c; worstD = d1; }
+  };
   for (let i = 1; i < N; i++) {
     const d1 = (D * i) / N;
-    const d2 = D - d1;
-    const p = dest(a.position, d1, brg);
-    const g = useTerrain ? elevationAt(p) : 0;
-    if (g == null) return null;
-    const line = ha + ((hb - ha) * d1) / D;
-    const r = fresnelM(d1, d2, ghz);
-    worst = Math.min(worst, (line - g - earthBulgeM(d1, d2)) / r);
+    const e = useTerrain ? elevationAt(dest(a.position, d1, brg)) : 0;
+    if (e == null) return null;
+    const g = e + earthBulgeM(d1, D - d1);
+    pts.push({ d: d1, g });
+    check(d1, g);
   }
-  // Muros y vallas que cruza el enlace: altura sobre el suelo en ese punto
+  pts.push({ d: D, g: eb });
+  const walls: RadioProfile['walls'] = [];
   for (const w of floor.walls) {
     if (!segmentCrossesWall(a.position, b.position, w)) continue;
     const A = toLocal(a.position, w.a);
     const B = toLocal(a.position, w.b);
     const T = toLocal(a.position, b.position);
-    // intersección (parámetro t sobre a→b)
     const den = T.x * (B.y - A.y) - T.y * (B.x - A.x);
     if (Math.abs(den) < 1e-9) continue;
     const t = (A.x * (B.y - A.y) - A.y * (B.x - A.x)) / den;
     const d1 = D * t;
-    const d2 = D - d1;
-    const g = useTerrain ? elevationAt(dest(a.position, d1, brg)) ?? 0 : 0;
-    const line = ha + (hb - ha) * t;
-    worst = Math.min(worst, (line - (g + w.heightM)) / fresnelM(Math.max(d1, 0.1), Math.max(d2, 0.1), ghz));
+    const g = (useTerrain ? elevationAt(dest(a.position, d1, brg)) ?? 0 : 0) + earthBulgeM(d1, D - d1);
+    walls.push({ d: d1, g, top: g + w.heightM });
+    check(d1, g + w.heightM);
   }
-  return worst;
+  if (D < 1 || worst === Infinity) worst = 1;
+  return { D, ha, hb, pts, walls, ghz, terrain: useTerrain, worst, worstD };
+}
+
+/** Despeje de Fresnel de un radioenlace con relieve (si está disponible) y muros. */
+function fresnelClearance(project: Project, floor: Floor, a: Endpoint, b: Endpoint, ghz: number): number | null {
+  return radioProfile(project, floor, a, b, ghz)?.worst ?? null;
 }
 
 /** Análisis completo de la red de la planta: longitudes, tráfico, alcance y validaciones de arquitectura. */
@@ -196,16 +222,31 @@ export function analyzeNetwork(project: Project, floor: Floor = project.floors[0
       const rb = b.node && radioOf(b.node);
       if (!ra || !rb) { li.issues.push({ level: 'error', text: `${name}: un radioenlace une dos nodos de tipo Radioenlace` }); continue; }
       if (Math.abs(ra.ghz - rb.ghz) > 1) li.issues.push({ level: 'error', text: `${name}: las dos radios trabajan en bandas distintas (${ra.ghz < 3 ? '2,4' : '5'} y ${rb.ghz < 3 ? '2,4' : '5'} GHz)` });
-      const maxM = Math.min(ra.maxM, rb.maxM);
+      // El enlace llega hasta donde llegue la radio más corta de las dos: las dos tienen que verse
+      const short = ra.maxM <= rb.maxM ? { e: a, r: ra } : { e: b, r: rb };
+      const maxM = short.r.maxM;
       const practical = maxM * RADIO_PRACTICAL;
-      if (li.straightM > maxM) li.issues.push({ level: 'error', text: `${name}: ${(li.straightM / 1000).toFixed(2)} km superan el alcance de ficha (${(maxM / 1000).toFixed(1)} km)` });
-      else if (li.straightM > practical) li.issues.push({ level: 'aviso', text: `${name}: ${(li.straightM / 1000).toFixed(2)} km, por encima del alcance práctico (~${(practical / 1000).toFixed(1)} km, el 70 % de la ficha)` });
+      const kmTxt = (m: number) => `${(m / 1000).toLocaleString('es-ES', { maximumFractionDigits: 2 })} km`;
+      const prod = netProduct(short.e.node!.productId);
+      const who = `${short.e.label}${prod ? ` (${prod.generic ? 'genérico' : prod.id})` : ''}`;
+      const both = Math.abs(ra.maxM - rb.maxM) < 1;
+      if (li.straightM > maxM) li.issues.push({ level: 'error', text: both
+        ? `${name}: ${kmTxt(li.straightM)} superan el alcance de ficha de las dos radios (${kmTxt(maxM)}); elige un modelo de más alcance`
+        : `${name}: ${kmTxt(li.straightM)} y ${who} solo llega a ${kmTxt(maxM)} de ficha. Un enlace llega hasta donde llegue la radio más corta: aunque el haz de la otra cubra la distancia, elige para ${short.e.label} un modelo de más alcance` });
+      else if (li.straightM > practical) li.issues.push({ level: 'aviso', text: `${name}: ${kmTxt(li.straightM)}, por encima del alcance práctico de ${who} (~${kmTxt(practical)}, el 70 % de su ficha de ${kmTxt(maxM)})` });
       // Apuntamiento: cada radio debe ver a la otra dentro de su haz
       for (const [me, rr, other] of [[a, ra, b], [b, rb, a]] as const) {
         const brg = radioBearing(floor, me.node!);
         if (brg == null || rr.beamDeg >= 360) continue;
         const off = Math.abs(angleDiff(brg, bearingDeg(me.position, other.position)));
-        if (off > rr.beamDeg / 2) li.issues.push({ level: 'error', text: `${name}: ${other.label} queda fuera del haz de ${me.label} (${Math.round(off)}° del eje; el haz abre ±${Math.round(rr.beamDeg / 2)}°)` });
+        if (off <= rr.beamDeg / 2) continue;
+        const fixed = me.node!.bearingDeg != null;
+        const mine = links.filter((x) => x.medium === 'radio' && (x.a === me.id || x.b === me.id));
+        const aimed = !fixed && mine.length > 1 ? endpoint(floor, mine[0].a === me.id ? mine[0].b : mine[0].a) : undefined;
+        const why = aimed
+          ? `${me.label} apunta a ${aimed.label} (su primer radioenlace) y ${other.label} le queda a ${Math.round(off)}°, fuera de su haz de ±${Math.round(rr.beamDeg / 2)}°. Una radio no mira a dos sitios a la vez: para repetir, pon otra radio junto a ${me.label} unida por cable, o una estación base con más apertura`
+          : `${other.label} queda fuera del haz de ${me.label} (${Math.round(off)}° del eje; el haz abre ±${Math.round(rr.beamDeg / 2)}°)${fixed ? '; cambia su orientación o pulsa «Auto»' : ''}`;
+        li.issues.push({ level: 'error', text: `${name}: ${why}` });
       }
       li.capacityMbps = Math.min(radioRealMbps(ra), radioRealMbps(rb));
       const fc = fresnelClearance(project, floor, a, b, (ra.ghz + rb.ghz) / 2);

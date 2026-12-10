@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { ensureTerrain, onTerrain, terrainVersion } from '../../lib/terrain';
 import { SERVER_MODE } from '../../api';
 import NetProductsManager from '../NetProductsManager';
 import type { Floor, LinkMedium, Markup, NetLink, NetNode, Project } from '../../types';
 import { useStore } from '../../store/store';
 import { MEDIUM_COLOR, MEDIUM_LABEL, NET_KIND_LABEL, netProduct, netProductsOf, type NetProduct } from '../../data/network';
-import { DEFAULT_SLACK, RADIO_PRACTICAL, analyzeNetwork, radioBearing, radioOf, radioRealMbps, type Issue } from '../../lib/network';
+import { DEFAULT_SLACK, RADIO_PRACTICAL, analyzeNetwork, endpoint, radioProfile, fresnelM, type RadioProfile, type LinkInfo, radioBearing, radioOf, radioRealMbps, type Issue } from '../../lib/network';
 import { fmtM } from '../../lib/geo';
 import { SHAPE_LABEL, shapeMeasure } from '../../lib/shapes';
 import { NumField, Section, Slider } from './ui';
@@ -70,6 +71,8 @@ export function NodePanel({ node, project, floor, readOnly }: { node: NetNode; p
   const r = radioOf(node);
   const links = (floor.links ?? []).filter((l) => l.a === node.id || l.b === node.id);
   const brg = r ? radioBearing(floor, node) : undefined;
+  const firstRadio = (floor.links ?? []).find((x) => x.medium === 'radio' && (x.a === node.id || x.b === node.id));
+  const aimedAt = firstRadio ? endpoint(floor, firstRadio.a === node.id ? firstRadio.b : firstRadio.a)?.label : undefined;
   return (
     <>
       <Section title={NET_KIND_LABEL[node.kind]}>
@@ -94,7 +97,7 @@ export function NodePanel({ node, project, floor, readOnly }: { node: NetNode; p
               <span className="text-slate-600">Orientación</span>
               <span className="flex items-center gap-1">
                 {node.bearingDeg == null ? (
-                  <span className="text-xs text-slate-500">automática{brg != null ? ` (${Math.round(brg)}°)` : ''}</span>
+                  <span className="text-xs text-slate-500">{brg != null ? `automática: ${Math.round(brg)}°${aimedAt ? ` hacia ${aimedAt}` : ''}` : 'automática'}</span>
                 ) : (
                   <NumField value={node.bearingDeg} min={0} max={359} disabled={readOnly} onChange={(v) => updateNode(node.id, { bearingDeg: v })} decimals={0} />
                 )}
@@ -130,6 +133,87 @@ export function NodePanel({ node, project, floor, readOnly }: { node: NetNode; p
   );
 }
 
+/** Metros extra en los dos mástiles para despejar el 60 % de la 1.ª zona de Fresnel. */
+function extraMastM(p: RadioProfile): number {
+  let need = 0;
+  const obst = [...p.pts.slice(1, -1).map((x) => ({ d: x.d, top: x.g })), ...p.walls.map((w) => ({ d: w.d, top: w.top }))];
+  for (const o of obst) {
+    const line = p.ha + ((p.hb - p.ha) * o.d) / p.D;
+    need = Math.max(need, 0.6 * fresnelM(Math.max(o.d, 0.1), Math.max(p.D - o.d, 0.1), p.ghz) - (line - o.top));
+  }
+  return need;
+}
+
+/** Perfil del radioenlace: relieve con la curvatura de la Tierra, muros, línea de visión y 1.ª zona de Fresnel. */
+function RadioProfileView({ p, aLabel, bLabel }: { p: RadioProfile; aLabel: string; bLabel: string }) {
+  const W = 300;
+  const H = 120;
+  const N = 40;
+  const line = (d: number) => p.ha + ((p.hb - p.ha) * d) / p.D;
+  const zone = Array.from({ length: N + 1 }, (_, i) => {
+    const d = (p.D * i) / N;
+    const r = i === 0 || i === N ? 0 : fresnelM(d, p.D - d, p.ghz);
+    return { d, up: line(d) + r, lo: line(d) - r, lo60: line(d) - 0.6 * r };
+  });
+  const zs = [...p.pts.map((x) => x.g), ...p.walls.map((w) => w.top), ...zone.map((z) => z.up), ...zone.map((z) => z.lo)];
+  const yMin = Math.min(...zs) - 2;
+  const yMax = Math.max(...zs) + 3;
+  const X = (d: number) => 6 + (d / Math.max(p.D, 1)) * (W - 12);
+  const Y = (z: number) => H - 4 - ((z - yMin) / (yMax - yMin)) * (H - 18);
+  const ground = `M${X(0)},${H} ` + p.pts.map((x) => `L${X(x.d)},${Y(x.g)}`).join(' ') + ` L${X(p.D)},${H} Z`;
+  const ell = 'M' + zone.map((z) => `${X(z.d)},${Y(z.up)}`).join(' L') + ' L' + [...zone].reverse().map((z) => `${X(z.d)},${Y(z.lo)}`).join(' L') + ' Z';
+  const lo60 = 'M' + zone.map((z) => `${X(z.d)},${Y(z.lo60)}`).join(' L');
+  const bad = (d: number, top: number) => top > line(d) - 0.6 * fresnelM(Math.max(d, 0.1), Math.max(p.D - d, 0.1), p.ghz);
+  const ga = p.pts[0].g;
+  const gb = p.pts[p.pts.length - 1].g;
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="mt-2 w-full rounded border border-stone-200 bg-white" aria-label="Perfil del radioenlace">
+      <path d={ell} fill="#7c3aed" fillOpacity={0.12} stroke="#7c3aed" strokeOpacity={0.35} strokeWidth={0.8} />
+      <path d={lo60} fill="none" stroke="#7c3aed" strokeOpacity={0.6} strokeWidth={0.8} strokeDasharray="3 2" />
+      <path d={ground} fill="#a8a29e" fillOpacity={0.45} stroke="#57534e" strokeWidth={1} />
+      {p.walls.map((w, k) => <rect key={k} x={X(w.d) - 1.5} y={Y(w.top)} width={3} height={Math.max(1, Y(w.g) - Y(w.top))} fill={bad(w.d, w.top) ? '#dc2626' : '#44403c'} />)}
+      {p.pts.slice(1, -1).map((x, k) => (bad(x.d, x.g) ? <rect key={k} x={X(x.d) - 1.2} y={Y(x.g) - 3} width={2.5} height={3} fill="#dc2626" /> : null))}
+      <line x1={X(0)} y1={Y(ga)} x2={X(0)} y2={Y(p.ha)} stroke="#0b1633" strokeWidth={2.5} />
+      <line x1={X(p.D)} y1={Y(gb)} x2={X(p.D)} y2={Y(p.hb)} stroke="#0b1633" strokeWidth={2.5} />
+      <line x1={X(0)} y1={Y(p.ha)} x2={X(p.D)} y2={Y(p.hb)} stroke={p.worst < 0 ? '#dc2626' : '#7c3aed'} strokeWidth={1.5} />
+      <text x={X(0) + 3} y={11} fontSize={9} fill="#0b1633">{aLabel} · {Math.round(p.ha)} m</text>
+      <text x={X(p.D) - 3} y={11} fontSize={9} fill="#0b1633" textAnchor="end">{bLabel} · {Math.round(p.hb)} m</text>
+    </svg>
+  );
+}
+
+function RadioProfileSection({ li, project, floor }: { li: LinkInfo; project: Project; floor: Floor }) {
+  const [, setV] = useState(terrainVersion());
+  useEffect(() => onTerrain(() => setV(terrainVersion())), []);
+  const a = li.a!;
+  const b = li.b!;
+  useEffect(() => {
+    ensureTerrain(a.position, 600);
+    ensureTerrain(b.position, 600);
+    ensureTerrain({ lat: (a.position.lat + b.position.lat) / 2, lng: (a.position.lng + b.position.lng) / 2 }, li.straightM / 2 + 200);
+  }, [a.position, b.position, li.straightM]);
+  const ra = a.node && radioOf(a.node);
+  const rb = b.node && radioOf(b.node);
+  if (!ra || !rb) return null;
+  const p = radioProfile(project, floor, a, b, (ra.ghz + rb.ghz) / 2);
+  if (!p) return <p className="mt-2 text-xs text-slate-500">Cargando el relieve…</p>;
+  const pct = Math.round(Math.max(0, Math.min(p.worst, 1)) * 100);
+  const extra = extraMastM(p);
+  return (
+    <div className="mt-3">
+      <div className="text-sm font-semibold">{p.worst < 0 ? <span className="text-red-700">Sin visión directa</span> : p.worst < 0.6 ? <span className="text-amber-700">{`Visión directa, Fresnel al ${pct} %`}</span> : <span className="text-green-700">{`Visión directa, Fresnel al ${pct} %`}</span>}</div>
+      <RadioProfileView p={p} aLabel={a.label} bLabel={b.label} />
+      <div className="text-[10px] text-stone-500">{`${km(p.D)} · morado: 1.ª zona de Fresnel (discontinua: el 60 % que debe quedar libre) · rojo: obstáculo dentro`}</div>
+      <p className="mt-1 text-xs text-slate-600">
+        {p.worst < 0.6
+          ? `${p.worst < 0 ? 'El obstáculo corta la línea' : 'El peor punto está'} a ${fmtM(p.worstD, 0)} de ${a.label}. Subiendo los dos mástiles unos ${fmtM(Math.ceil(extra * 2) / 2, 1)} se despeja el 60 %.`
+          : 'La línea entre antenas y el 60 % de la 1.ª zona de Fresnel (línea discontinua) pasan por encima del relieve y de los muros.'}
+      </p>
+      <p className="mt-1 text-[10px] text-stone-500">{p.terrain ? 'Relieve EU-DEM (~25 m) con la curvatura de la Tierra. No incluye edificios ni árboles: márcalos con muros con su altura.' : 'Relieve desactivado en el proyecto: se supone suelo llano (solo muros y curvatura).'}</p>
+    </div>
+  );
+}
+
 export function LinkPanel({ link, project, floor, readOnly }: { link: NetLink; project: Project; floor: Floor; readOnly: boolean }) {
   const { updateLink, removeLink } = useStore.getState();
   const rep = useMemo(() => analyzeNetwork(project, floor), [project, floor]);
@@ -162,10 +246,8 @@ export function LinkPanel({ link, project, floor, readOnly }: { link: NetLink; p
         <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1 rounded-lg bg-slate-50 p-2.5 text-xs">
           <dt className="text-slate-500">Vídeo que pasa</dt><dd>{li.mbps ? `${Math.round(li.mbps)} Mbps` : '—'}</dd>
           {li.capacityMbps != null && <><dt className="text-slate-500">Capacidad real</dt><dd>~{Math.round(li.capacityMbps)} Mbps</dd></>}
-          {li.fresnelClear !== undefined && (
-            <><dt className="text-slate-500">Zona de Fresnel</dt><dd>{li.fresnelClear == null ? 'sin datos de relieve' : `${Math.round(Math.max(0, Math.min(li.fresnelClear, 9.99)) * 100)} % despejada`}</dd></>
-          )}
         </dl>
+        {!cable && li.a && li.b && <RadioProfileSection li={li} project={project} floor={floor} />}
         <p className="mt-2 text-xs text-slate-500">El vídeo se estima con el códec de la grabación del proyecto (presupuesto) y suma las cámaras que hay detrás del tramo, camino del rack.</p>
         {!readOnly && <button className="btn-ghost mt-4 text-red-600" onClick={() => removeLink(link.id)}>Eliminar tramo</button>}
       </Section>
