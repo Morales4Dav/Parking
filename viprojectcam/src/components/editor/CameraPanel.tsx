@@ -448,7 +448,9 @@ function AnalyticsSection({ cs, readOnly, onChange }: {
   const project = useOpenProject();
   const { cam, product: p, analytics: a } = cs;
   if (!supportsAnalytics(p)) return null; // de momento, analítica solo en térmicas
-  const raw = cam.analytics?.choice ?? 'proyecto';
+  const legacy = !!project?.analytics?.thermalId;
+  const raw0 = cam.analytics?.choice ?? 'proyecto';
+  const raw = raw0 === 'proyecto' && !legacy ? 'ninguna' : raw0;
   const choice = ['proyecto', 'ninguna', 'manual', 'camara'].includes(raw) ? raw : analyticsById(raw)?.id ?? raw;
   const projA = analyticsById(project?.analytics?.thermalId);
   const projLabel = project?.analytics?.thermalId === 'camara' ? 'analítica de la cámara' : projA ? analyticsLabel(projA) : 'sin analítica';
@@ -461,9 +463,9 @@ function AnalyticsSection({ cs, readOnly, onChange }: {
         className="input"
         disabled={readOnly}
         value={choice}
-        onChange={(e) => onChange(e.target.value === 'proyecto' ? undefined : { choice: e.target.value, manualRangeM: cam.analytics?.manualRangeM })}
+        onChange={(e) => onChange(e.target.value === 'proyecto' ? undefined : e.target.value === 'ninguna' && !legacy ? undefined : { choice: e.target.value, manualRangeM: cam.analytics?.manualRangeM })}
       >
-        <option value="proyecto">Como el proyecto ({projLabel})</option>
+        {legacy && <option value="proyecto">Como el proyecto ({projLabel})</option>}
         <option value="ninguna">No, sin analítica</option>
         <option value="camara">Analítica de la propia cámara{t.cameraAnalytics?.personM ? '' : ' (sin dato en ficha)'}</option>
         {compatible.map((x) => <option key={x.id} value={x.id}>{analyticsLabel(x)}</option>)}

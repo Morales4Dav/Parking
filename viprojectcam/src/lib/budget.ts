@@ -76,7 +76,9 @@ function analyticsLines(project: Project): BudgetLine[] {
   for (const d of devices) {
     const p = productFor(d);
     if (!p) continue;
-    const r = resolveAnalytics(d, p, project);
+    // La térmica anticiega (·AC) lleva la analítica de su cámara principal
+    const parent = d.parentId ? devices.find((x) => x.id === d.parentId) : undefined;
+    const r = resolveAnalytics(parent ? { ...d, analytics: parent.analytics } : d, p, project);
     const a = r.id ? analyticsById(r.id) : undefined;
     if (!a?.licencia) continue;
     byProduct.set(a.id, [...(byProduct.get(a.id) ?? []), d]);

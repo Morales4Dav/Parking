@@ -968,7 +968,15 @@
 "Copia con el mismo producto y altura (Ctrl+D; o Ctrl+C y Ctrl+V para pegarlo donde esté el ratón)": "Copy with the same product and height (Ctrl+D; or Ctrl+C and Ctrl+V to paste it where the mouse is)",
 "Ctrl+C / Ctrl+V copia y pega el equipo donde esté el ratón; Ctrl+D lo duplica al lado.": "Ctrl+C / Ctrl+V copies and pastes the device where the mouse is; Ctrl+D duplicates it alongside.",
 "{1} copiado · Ctrl+V para pegarlo": "{1} copied · Ctrl+V to paste it",
-"Por debajo de −{1}° de inclinación no se ve cielo.": "Below −{1}° of tilt no sky is visible."
+"Por debajo de −{1}° de inclinación no se ve cielo.": "Below −{1}° of tilt no sky is visible.",
+"Llevan analítica: {1} de {2} térmicas": "With video analytics: {1} of {2} thermal cameras",
+"Cada térmica lleva la que elijas en su panel (pestaña Analítica). Solo esas salen en el listado de material.": "Each thermal camera gets the one you choose in its panel (Analytics tab). Only those appear in the bill of materials.",
+"Este proyecto ponía {1} a todas las térmicas sin una elegida. Pulsa «Quitar de las que no la tienen elegida» o aplica una a todas.": "This project applied {1} to every thermal camera without its own choice. Click «Remove from those without a choice» or apply one to all.",
+"Quitar de las que no la tienen elegida": "Remove from those without a choice",
+"Poner la misma a todas las térmicas": "Set the same one on all thermal cameras",
+"Sin analítica": "No analytics",
+"Aplicar a todas": "Apply to all",
+"Después se puede cambiar en cada una. La distancia se adapta a la lente y al tamaño de píxel de cada térmica.": "It can then be changed on each one. The distance adapts to the lens and pixel size of each thermal camera."
 },
 "it": {
 "· Uso interno Visiotech": "· Uso interno Visiotech",
@@ -1939,7 +1947,15 @@
 "Copia con el mismo producto y altura (Ctrl+D; o Ctrl+C y Ctrl+V para pegarlo donde esté el ratón)": "Copia con lo stesso prodotto e altezza (Ctrl+D; oppure Ctrl+C e Ctrl+V per incollarlo dove si trova il mouse)",
 "Ctrl+C / Ctrl+V copia y pega el equipo donde esté el ratón; Ctrl+D lo duplica al lado.": "Ctrl+C / Ctrl+V copia e incolla l'apparato dove si trova il mouse; Ctrl+D lo duplica accanto.",
 "{1} copiado · Ctrl+V para pegarlo": "{1} copiato · Ctrl+V per incollarlo",
-"Por debajo de −{1}° de inclinación no se ve cielo.": "Sotto −{1}° di inclinazione non si vede il cielo."
+"Por debajo de −{1}° de inclinación no se ve cielo.": "Sotto −{1}° di inclinazione non si vede il cielo.",
+"Llevan analítica: {1} de {2} térmicas": "Con analisi video: {1} di {2} termiche",
+"Cada térmica lleva la que elijas en su panel (pestaña Analítica). Solo esas salen en el listado de material.": "Ogni termica ha quella che scegli nel suo pannello (scheda Analisi). Solo quelle compaiono nella distinta materiali.",
+"Este proyecto ponía {1} a todas las térmicas sin una elegida. Pulsa «Quitar de las que no la tienen elegida» o aplica una a todas.": "Questo progetto applicava {1} a tutte le termiche senza una scelta. Premi «Togli da quelle senza scelta» o applicane una a tutte.",
+"Quitar de las que no la tienen elegida": "Togli da quelle senza scelta",
+"Poner la misma a todas las térmicas": "Imposta la stessa su tutte le termiche",
+"Sin analítica": "Senza analisi",
+"Aplicar a todas": "Applica a tutte",
+"Después se puede cambiar en cada una. La distancia se adapta a la lente y al tamaño de píxel de cada térmica.": "Poi si può cambiare su ognuna. La distanza si adatta alla lente e alla dimensione del pixel di ogni termica."
 },
 "pt": {
 "· Uso interno Visiotech": "· Uso interno Visiotech",
@@ -2910,7 +2926,15 @@
 "Copia con el mismo producto y altura (Ctrl+D; o Ctrl+C y Ctrl+V para pegarlo donde esté el ratón)": "Copia com o mesmo produto e altura (Ctrl+D; ou Ctrl+C e Ctrl+V para colar onde estiver o rato)",
 "Ctrl+C / Ctrl+V copia y pega el equipo donde esté el ratón; Ctrl+D lo duplica al lado.": "Ctrl+C / Ctrl+V copia e cola o equipamento onde estiver o rato; Ctrl+D duplica-o ao lado.",
 "{1} copiado · Ctrl+V para pegarlo": "{1} copiado · Ctrl+V para colá-lo",
-"Por debajo de −{1}° de inclinación no se ve cielo.": "Abaixo de −{1}° de inclinação não se vê céu."
+"Por debajo de −{1}° de inclinación no se ve cielo.": "Abaixo de −{1}° de inclinação não se vê céu.",
+"Llevan analítica: {1} de {2} térmicas": "Com analítica: {1} de {2} térmicas",
+"Cada térmica lleva la que elijas en su panel (pestaña Analítica). Solo esas salen en el listado de material.": "Cada térmica leva a que escolher no seu painel (separador Analítica). Só essas aparecem na lista de material.",
+"Este proyecto ponía {1} a todas las térmicas sin una elegida. Pulsa «Quitar de las que no la tienen elegida» o aplica una a todas.": "Este projeto aplicava {1} a todas as térmicas sem uma escolhida. Clique em «Retirar das que não a têm escolhida» ou aplique uma a todas.",
+"Quitar de las que no la tienen elegida": "Retirar das que não a têm escolhida",
+"Poner la misma a todas las térmicas": "Pôr a mesma em todas as térmicas",
+"Sin analítica": "Sem analítica",
+"Aplicar a todas": "Aplicar a todas",
+"Después se puede cambiar en cada una. La distancia se adapta a la lente y al tamaño de píxel de cada térmica.": "Depois pode ser alterada em cada uma. A distância adapta-se à lente e ao tamanho de píxel de cada térmica."
 },
 "de": {
 "· Uso interno Visiotech": "· Visiotech-intern",
@@ -3881,6 +3905,14 @@
 "Copia con el mismo producto y altura (Ctrl+D; o Ctrl+C y Ctrl+V para pegarlo donde esté el ratón)": "Kopie mit gleichem Produkt und gleicher Höhe (Strg+D; oder Strg+C und Strg+V zum Einfügen an der Mausposition)",
 "Ctrl+C / Ctrl+V copia y pega el equipo donde esté el ratón; Ctrl+D lo duplica al lado.": "Strg+C / Strg+V kopiert das Gerät und fügt es an der Mausposition ein; Strg+D dupliziert es daneben.",
 "{1} copiado · Ctrl+V para pegarlo": "{1} kopiert · Strg+V zum Einfügen",
-"Por debajo de −{1}° de inclinación no se ve cielo.": "Unter −{1}° Neigung ist kein Himmel zu sehen."
+"Por debajo de −{1}° de inclinación no se ve cielo.": "Unter −{1}° Neigung ist kein Himmel zu sehen.",
+"Llevan analítica: {1} de {2} térmicas": "Mit Videoanalyse: {1} von {2} Wärmebildkameras",
+"Cada térmica lleva la que elijas en su panel (pestaña Analítica). Solo esas salen en el listado de material.": "Jede Wärmebildkamera erhält die in ihrem Bereich (Reiter Analyse) gewählte. Nur diese erscheinen in der Materialliste.",
+"Este proyecto ponía {1} a todas las térmicas sin una elegida. Pulsa «Quitar de las que no la tienen elegida» o aplica una a todas.": "Dieses Projekt setzte {1} für alle Wärmebildkameras ohne eigene Wahl. «Bei denen ohne Wahl entfernen» klicken oder eine für alle übernehmen.",
+"Quitar de las que no la tienen elegida": "Bei denen ohne Wahl entfernen",
+"Poner la misma a todas las térmicas": "Dieselbe für alle Wärmebildkameras setzen",
+"Sin analítica": "Ohne Analyse",
+"Aplicar a todas": "Auf alle anwenden",
+"Después se puede cambiar en cada una. La distancia se adapta a la lente y al tamaño de píxel de cada térmica.": "Danach kann sie bei jeder geändert werden. Die Distanz passt sich Objektiv und Pixelgröße jeder Wärmebildkamera an."
 }
 }

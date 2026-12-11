@@ -13,7 +13,7 @@ import CameraPanel from './CameraPanel';
 import { layoutImported, readCamerasXlsx } from '../../lib/excel';
 import { defaultCamera } from './placement';
 import { ANALYTICS, analyticsById, analyticsLabel } from '../../data/analytics';
-import { supportsAnalytics } from '../../lib/analytics';
+import { resolveAnalytics, supportsAnalytics } from '../../lib/analytics';
 import { Section, Slider } from './ui';
 import { LinkPanel, NetworkSummary, NodePanel, ShapePanel } from './NetworkPanels';
 import { SHAPE_KINDS } from '../../lib/shapes';
@@ -350,26 +350,49 @@ function ProjectPanel({ project, floor, readOnly }: { project: Project; floor: F
 
 function AnalyticsProjectSection({ project, floor, readOnly }: { project: Project; floor: Floor; readOnly: boolean }) {
   const { updateProject } = useStore.getState();
-  const nT = floor.devices.filter((d) => {
+  const [pick, setPick] = useState('');
+  const thermals = floor.devices.filter((d) => {
     const p = productFor(d);
-    return p ? supportsAnalytics(p) : false;
-  }).length;
+    return !d.parentId && p ? supportsAnalytics(p) : false;
+  });
+  const withAn = thermals.filter((d) => !!resolveAnalytics(d, productFor(d)!, project).id).length;
+  const legacy = project.analytics?.thermalId;
+  // Deja la elección escrita en cada térmica (nada se hereda en silencio) y quita la analítica «del proyecto»
+  const apply = (id: string) =>
+    updateProject(project.id, (p) => ({
+      analytics: { ...(p.analytics ?? {}), thermalId: undefined },
+      floors: p.floors.map((f) => ({
+        ...f,
+        devices: f.devices.map((d) => {
+          const pr = productFor(d);
+          return !d.parentId && pr && supportsAnalytics(pr) ? { ...d, analytics: { choice: id || 'ninguna' } } : d;
+        }),
+      })),
+    }));
   return (
     <Section title="Analítica">
-      <label className="block">
-        <span className="label">¿Las térmicas llevan analítica? <span className="font-normal text-slate-400">({nT} en el plano)</span></span>
-        <select
-          className="input"
-          disabled={readOnly}
-          value={project.analytics?.thermalId === 'camara' ? 'camara' : analyticsById(project.analytics?.thermalId)?.id ?? ''}
-          onChange={(e) => updateProject(project.id, (p) => ({ analytics: { ...(p.analytics ?? {}), thermalId: e.target.value || undefined } }))}
-        >
-          <option value="">No llevan analítica</option>
-          <option value="camara">Analítica de la propia cámara (ficha)</option>
-          {ANALYTICS.filter((a) => a.kind === 'termica').map((a) => <option key={a.id} value={a.id}>{analyticsLabel(a)}</option>)}
-        </select>
-      </label>
-      <p className="mt-2 text-xs text-slate-500">Se aplica a todas las térmicas; en cada una se puede cambiar. La distancia se adapta a la lente y al tamaño de píxel de cada térmica.</p>
+      <div className="text-sm">{`Llevan analítica: ${withAn} de ${thermals.length} térmicas`}</div>
+      <p className="mt-1 text-xs text-slate-500">Cada térmica lleva la que elijas en su panel (pestaña Analítica). Solo esas salen en el listado de material.</p>
+      {legacy && (
+        <p className="mt-2 rounded bg-amber-50 px-2 py-1 text-xs text-amber-800">
+          {`Este proyecto ponía ${legacy === 'camara' ? 'la analítica de la cámara' : analyticsLabel(analyticsById(legacy)!) } a todas las térmicas sin una elegida. Pulsa «Quitar de las que no la tienen elegida» o aplica una a todas.`}
+          {!readOnly && (
+            <button className="btn-ghost mt-1 block" onClick={() => updateProject(project.id, (p) => ({ analytics: { ...(p.analytics ?? {}), thermalId: undefined } }))}>Quitar de las que no la tienen elegida</button>
+          )}
+        </p>
+      )}
+      <div className="mt-3">
+        <span className="label">Poner la misma a todas las térmicas</span>
+        <div className="flex gap-2">
+          <select className="input" disabled={readOnly} value={pick} onChange={(e) => setPick(e.target.value)}>
+            <option value="">Sin analítica</option>
+            <option value="camara">Analítica de la propia cámara (ficha)</option>
+            {ANALYTICS.filter((a) => a.kind === 'termica').map((a) => <option key={a.id} value={a.id}>{analyticsLabel(a)}</option>)}
+          </select>
+          <button className="btn-ghost shrink-0" disabled={readOnly || !thermals.length} onClick={() => apply(pick)}>Aplicar a todas</button>
+        </div>
+      </div>
+      <p className="mt-2 text-xs text-slate-500">Después se puede cambiar en cada una. La distancia se adapta a la lente y al tamaño de píxel de cada térmica.</p>
     </Section>
   );
 }

@@ -34,6 +34,14 @@ describe('licencias de analítica en el presupuesto', () => {
     const l = budgetLines(project([thermal(1), thermal(2, { analytics: { choice: 'davantis-daview-lr' } })], 'davantis-daview-s')).filter((x) => x.category === 'Analítica');
     expect(l.map((x) => [x.reference, x.units])).toEqual([['DAVANTIS-LC-S', 1], ['DAVANTIS-LC-LR', 1]]);
   });
+  it('analítica elegida en una sola térmica: solo ella y su anticiega (·AC) llevan licencia', () => {
+    const l = budgetLines(project([
+      thermal(1, { analytics: { choice: 'davantis-daview-s' } }),
+      thermal(9, { label: 'C1·AC', parentId: 'c1' }),
+      thermal(2), thermal(3),
+    ])).filter((x) => x.category === 'Analítica');
+    expect(l.map((x) => [x.reference, x.units, x.cameras.join(',')])).toEqual([['DAVANTIS-LC-S', 2, 'C1,C1·AC']]);
+  });
   it('sin analítica no hay líneas de licencias', () => {
     expect(budgetLines(project([thermal(1)])).filter((x) => x.category === 'Analítica')).toHaveLength(0);
   });
