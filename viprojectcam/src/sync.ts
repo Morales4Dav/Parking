@@ -1,3 +1,4 @@
+import { LANGS, getLang, setLang, type Lang } from './i18n';
 import type { CameraProduct, Project, Team, User } from './types';
 import { api, ApiError } from './api';
 import { useStore } from './store/store';
@@ -11,7 +12,7 @@ import { setDirectory } from './data/users';
  * cambios (guardado diferido) y se descargan proyectos, catálogo y directorio de usuarios.
  */
 
-export interface ServerUser extends User { mustChangePassword?: boolean }
+export interface ServerUser extends User { mustChangePassword?: boolean; lang?: string }
 type Summary = Omit<Project, 'floors'> & { cameraCount: number; version: number; permission: string };
 
 const versions = new Map<string, number>(); // versión del servidor de cada proyecto
@@ -42,6 +43,9 @@ export async function loadProjects() {
 }
 
 export async function boot(user: ServerUser) {
+  // El idioma elegido por el usuario manda sobre el del navegador; si aún no tiene, se le guarda el actual
+  if (user.lang && LANGS.some((l) => l.id === user.lang)) { if (user.lang !== getLang()) setLang(user.lang as Lang); }
+  else void api('PUT', '/api/me/lang', { lang: getLang() }).catch(() => undefined);
   const catalog = await api<CameraProduct[]>('GET', '/api/catalog');
   setCatalog(catalog);
   setNvrs(await api<Nvr[]>('GET', '/api/nvr').catch(() => []));

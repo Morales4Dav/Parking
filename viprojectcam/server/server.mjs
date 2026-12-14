@@ -69,7 +69,8 @@ function sessionUser(req) {
   return row && row.active ? row : null;
 }
 
-const publicUser = (u) => ({ id: u.id, name: u.name, email: u.email, role: u.role, teamId: u.team_id ?? undefined, mustChangePassword: !!u.must_change_password });
+const LANGS = ['es', 'en', 'it', 'pt', 'de'];
+const publicUser = (u) => ({ id: u.id, name: u.name, email: u.email, role: u.role, teamId: u.team_id ?? undefined, mustChangePassword: !!u.must_change_password, lang: u.lang ?? undefined });
 
 /* ---------------- utilidades http ---------------- */
 
@@ -176,6 +177,14 @@ route('POST', /^\/api\/auth\/logout$/, async (req, res) => {
 }, { auth: false });
 
 route('GET', /^\/api\/me$/, async (_req, res, me) => send(res, 200, { user: publicUser(me), domains: DOMAINS }));
+
+// Idioma de la interfaz de cada usuario (le sigue en cualquier ordenador)
+route('PUT', /^\/api\/me\/lang$/, async (req, res, me) => {
+  const b = await readJson(req);
+  if (!LANGS.includes(b.lang)) fail(400, 'Idioma no válido');
+  db.prepare('UPDATE users SET lang = ? WHERE id = ?').run(b.lang, me.id);
+  send(res, 200, { ok: true });
+});
 
 route('POST', /^\/api\/me\/password$/, async (req, res, me) => {
   const b = await readJson(req);

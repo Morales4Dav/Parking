@@ -77,5 +77,8 @@ export function openDb(file) {
     );
     CREATE INDEX IF NOT EXISTS events_created ON events(created_at);
   `);
+  // Migraciones: columnas añadidas después (las bases antiguas no las tienen)
+  const cols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
+  if (!cols.includes('lang')) db.exec('ALTER TABLE users ADD COLUMN lang TEXT');
   return db;
 }

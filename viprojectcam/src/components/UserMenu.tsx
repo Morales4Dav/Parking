@@ -5,6 +5,7 @@ import { api, SERVER_MODE } from '../api';
 import { resetSync } from '../sync';
 import ChangePassword from './ChangePassword';
 import { buildLabel } from '../data/catalog';
+import LangSelect from './LangSelect';
 
 export default function UserMenu() {
   const user = useCurrentUser();
@@ -63,6 +64,11 @@ export default function UserMenu() {
               ))}
             </>
           )}
+          <hr className="my-1" />
+          <label className="flex items-center justify-between gap-2 px-2 py-1 text-sm">
+            <span>Idioma</span>
+            <LangSelect />
+          </label>
           <hr className="my-1" />
           <div className="px-2 py-1 text-[11px] text-slate-400">{buildLabel()}</div>
           <button onClick={logout} className="w-full rounded-lg px-2 py-1.5 text-left text-sm text-red-600 hover:bg-red-50">

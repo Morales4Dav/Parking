@@ -99,3 +99,11 @@ describe('coordenadas escritas a mano', () => {
     expect(parseCoords('Calle Mayor 1, Madrid')).toBeNull();
   });
 });
+
+describe('traducción de textos con datos', () => {
+  it('el patrón más concreto gana', async () => {
+    const { tr } = await import('../i18n');
+    expect(tr('Versión 14/12/26 · 1.457 cámaras', 'it')).toBe('Versione 14/12/26 · 1.457 telecamere');
+    expect(tr(' · como administrador ves todos', 'en')).toBe(' · as an administrator you see them all');
+  });
+});

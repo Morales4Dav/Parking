@@ -50,6 +50,8 @@ function patternsOf(l: Lang): Pattern[] {
     const rx = new RegExp(`^${es.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{(\d+)\}/g, (_, n) => (countOnly ? `(?<g${n}>[\\d.,]+)` : `(?<g${n}>.+?)`))}$`, 's');
     list.push({ rx, out });
   }
+  // Primero los patrones más concretos (más texto fijo): «Versión {1} · {2} cámaras» antes que «Versión {1}»
+  list.sort((a, b) => b.rx.source.replace(/\(\?<g\d+>[^)]*\)/g, '').length - a.rx.source.replace(/\(\?<g\d+>[^)]*\)/g, '').length);
   patterns.set(l, list);
   return list;
 }

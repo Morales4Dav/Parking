@@ -22,7 +22,9 @@ const BRANDS = /^(Hikvision|HiLook|EasyP|Uniview|Safire Smart|Milesight|X-Securi
 const LABEL = /^[A-ZÁÉÍÓÚÑ¿¡][a-záéíóúñü]+(?:[ ,.·:()%°/-]+[a-záéíóúñüA-Z0-9]+)*[.:…?!]?$/;
 const add = (text, file, line, kind) => {
   const t = text.replace(/\s+/g, ' ').trim();
-  if (t.length < 2 || !/[a-záéíóúñ]/i.test(t) || NOT_TEXT.test(t) || BRANDS.test(t)) return;
+  // Una palabra suelta con mayúscula inicial («Actualizar», «Sugerencias») es texto de pantalla, no código
+  const word = /^[A-ZÁÉÍÓÚÑ][a-záéíóúñü]+$/.test(t);
+  if (t.length < 2 || !/[a-záéíóúñ]/i.test(t) || (NOT_TEXT.test(t) && !word) || BRANDS.test(t)) return;
   // En JSX y atributos visibles todo es texto de pantalla; en cadenas sueltas, solo lo que parece español
   if (kind === 'cadena' || kind === 'plantilla' ? !(SPANISH.test(t) || LABEL.test(t)) : false) return;
   const e = out.get(t) ?? { es: t, where: new Set(), kind };
