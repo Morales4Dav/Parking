@@ -9,13 +9,14 @@
  */
 import translations from './translations.json';
 
-export type Lang = 'es' | 'en' | 'it' | 'pt' | 'de';
+export type Lang = 'es' | 'en' | 'it' | 'pt' | 'de' | 'fr';
 export const LANGS: { id: Lang; label: string; name: string }[] = [
   { id: 'es', label: 'ES', name: 'Español' },
   { id: 'en', label: 'EN', name: 'English' },
   { id: 'it', label: 'IT', name: 'Italiano' },
   { id: 'pt', label: 'PT', name: 'Português' },
   { id: 'de', label: 'DE', name: 'Deutsch' },
+  { id: 'fr', label: 'FR', name: 'Français' },
 ];
 const DICTS = translations as Partial<Record<Lang, Record<string, string>>>;
 const KEY = 'viprojectcam-lang';

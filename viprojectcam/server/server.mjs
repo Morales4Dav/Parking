@@ -69,7 +69,7 @@ function sessionUser(req) {
   return row && row.active ? row : null;
 }
 
-const LANGS = ['es', 'en', 'it', 'pt', 'de'];
+const LANGS = ['es', 'en', 'it', 'pt', 'de', 'fr'];
 const publicUser = (u) => ({ id: u.id, name: u.name, email: u.email, role: u.role, teamId: u.team_id ?? undefined, mustChangePassword: !!u.must_change_password, lang: u.lang ?? undefined });
 
 /* ---------------- utilidades http ---------------- */
