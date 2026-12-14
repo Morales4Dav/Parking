@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import PpmCalculator from './PpmCalculator';
 import type { CameraProduct, Category, Project } from '../../types';
 import { BRANDS, CATALOG, FORM_LABEL, brandOf, refOf } from '../../data/catalog';
 import { useStore } from '../../store/store';
@@ -66,6 +67,7 @@ const COMMON_FOCALS = [2.8, 4, 6, 8, 12];
 export default function CatalogPanel({ project, readOnly }: { project: Project; readOnly: boolean }) {
   const allowed = CATEGORIES_FOR[project.type];
   const [q, setQ] = useState('');
+  const [ppmOpen, setPpmOpen] = useState(false);
   const [cats, setCats] = useState<Category[]>([]);
   const [lensF, setLensF] = useState<'all' | 'fija' | 'vari'>('all');
   const [mpF, setMpF] = useState<string>('');
@@ -210,6 +212,14 @@ export default function CatalogPanel({ project, readOnly }: { project: Project; 
         </div>
       </div>
       <div className="flex-1 overflow-y-auto p-3">
+        <button className="mb-3 flex w-full items-center justify-between rounded-xl border border-slate-200 px-2.5 py-2 text-left hover:border-vt-red" onClick={() => setPpmOpen(true)}>
+          <span>
+            <span className="block text-sm font-semibold">Calculadora de píxeles por metro</span>
+            <span className="block text-[11px] text-slate-500">Analíticas de comportamiento (EPI, chaleco, gafas…): qué óptica y resolución necesito</span>
+          </span>
+          <span className="text-vt-red">→</span>
+        </button>
+        {ppmOpen && <PpmCalculator onClose={() => setPpmOpen(false)} />}
         {!readOnly && (
           <div className="mb-3 rounded-xl border border-dashed border-slate-300 p-2.5">
             <div className="text-sm font-semibold">Cámara genérica</div>

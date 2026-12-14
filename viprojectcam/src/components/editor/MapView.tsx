@@ -9,6 +9,7 @@ import { buildScene, rulerLength, terrainOn, type CameraState } from '../../lib/
 import {
   angleDiff, bearingDeg, columnCenter, columnSide, dest, distM, fmtM, imagePxToLatLng, latLngToImagePx, makeColumn,
   metersPerPixelFromCalibration, overlayCorners, toPos,
+  parseCoords,
 } from '../../lib/geo';
 import { productFor, refOf } from '../../data/catalog';
 import { ensureTerrain, onTerrain, terrainVersion } from '../../lib/terrain';
@@ -47,7 +48,7 @@ const STYLE: StyleSpecification = {
         },
     esri: {
       type: 'raster',
-      tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+      tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?blankTile=false'],
       tileSize: 256,
       maxzoom: 19,
       attribution: 'Imágenes © Esri, Maxar, Earthstar Geographics y la comunidad de usuarios GIS',
@@ -1039,8 +1040,8 @@ function AddressSearch({ project, readOnly }: { project: Project; readOnly: bool
     if (address && !readOnly) useStore.getState().updateProject(project.id, { address });
   };
   const search = async () => {
-    const m = q.match(/^\s*(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)\s*$/);
-    if (m) return go(parseFloat(m[1]), parseFloat(m[2]));
+    const c = parseCoords(q);
+    if (c) return go(c.lat, c.lng);
     if (!q.trim() || Date.now() - last.current < 1100) return; // Nominatim: máx. 1 petición/s
     last.current = Date.now();
     setBusy(true);

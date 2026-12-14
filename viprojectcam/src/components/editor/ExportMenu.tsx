@@ -64,11 +64,13 @@ function ReportDialog({ project, onClose, run }: {
   const cams = project.floors[0].devices;
   const [general, setGeneral] = useState(true);
   const [resumen, setResumen] = useState(true);
+  const hasNet = !!(project.floors[0].nodes?.length || project.floors[0].links?.length);
+  const [red, setRed] = useState(true);
   const [sel, setSel] = useState<Set<string>>(() => new Set(cams.map((c) => c.id)));
   const [url, setUrl] = useState<string | null>(null);
   const [blob, setBlob] = useState<Blob | null>(null);
-  const pages: ReportPages = { general, resumen, cams: cams.filter((c) => sel.has(c.id)).map((c) => c.id) };
-  const n = (general ? 1 : 0) + (resumen ? 1 : 0) + sel.size;
+  const pages: ReportPages = { general, resumen, red: hasNet && red, cams: cams.filter((c) => sel.has(c.id)).map((c) => c.id) };
+  const n = (general ? 1 : 0) + (resumen ? 1 : 0) + (hasNet && red ? 1 : 0) + sel.size;
   useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
   // Si cambia la selección, la vista previa ya no vale
   const dirty = () => { setBlob(null); setUrl(null); };
@@ -99,6 +101,7 @@ function ReportDialog({ project, onClose, run }: {
           <div className="flex-1 space-y-1 overflow-y-auto px-4 py-3 text-sm">
             <label className="flex items-center gap-2"><input type="checkbox" className={chk} checked={general} onChange={(e) => { setGeneral(e.target.checked); dirty(); }} /> Plano general</label>
             <label className="flex items-center gap-2"><input type="checkbox" className={chk} checked={resumen} onChange={(e) => { setResumen(e.target.checked); dirty(); }} /> Resumen y material</label>
+            {hasNet && <label className="flex items-center gap-2"><input type="checkbox" className={chk} checked={red} onChange={(e) => { setRed(e.target.checked); dirty(); }} /> Red de comunicaciones</label>}
             <div className="flex items-center justify-between pt-2 text-xs font-semibold uppercase text-slate-500">
               <span>Cámaras ({sel.size}/{cams.length})</span>
               <span className="space-x-2 normal-case">

@@ -200,3 +200,19 @@ describe('inclinación vertical (0° horizontal, negativo hacia abajo)', () => {
     expect(tiltText(0, String)).toBe('0°');
   });
 });
+
+describe('calculadora de píxeles por metro', () => {
+  it('distancia en diagonal y escena máxima por resolución', async () => {
+    const { slantM, genericRows } = await import('./ppmTool');
+    const i = { ppm: 250, heightM: 4, distanceM: 10, targetHeightM: 1.6 };
+    expect(slantM(i)).toBeCloseTo(Math.hypot(10, 2.4), 6);
+    const r4 = genericRows(i).find((r) => r.mp === 4)!;
+    expect(r4.maxSceneM).toBeCloseTo(2560 / 250, 6);
+  });
+  it('las cámaras recomendadas cumplen los px/m', async () => {
+    const { catalogFits } = await import('./ppmTool');
+    const fits = catalogFits({ ppm: 125, heightM: 3, distanceM: 8, targetHeightM: 1.6 }, CATALOG);
+    expect(fits.length).toBeGreaterThan(0);
+    for (const f of fits.slice(0, 20)) expect(f.ppm).toBeGreaterThanOrEqual(125 * 0.98);
+  });
+});

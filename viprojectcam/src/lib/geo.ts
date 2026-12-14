@@ -230,3 +230,37 @@ export function obstacleSegments(walls: Wall[]): Wall[] {
   }
   return out;
 }
+
+/**
+ * Coordenadas escritas a mano: decimales («-7.7040, -77.6454»), grados-minutos-segundos
+ * («7°42'14.38"S 77°38'43.61"W», como Google Earth) o grados y minutos («7°42.24'S 77°38.73'W»).
+ * Devuelve null si no son coordenadas.
+ */
+export function parseCoords(text: string): LatLng | null {
+  const s = text.trim().replace(/[″”“]/g, '"').replace(/[′’‘]/g, "'").replace(/º/g, '°');
+  const dec = s.match(/^(-?\d+(?:[.,]\d+)?)\s*[,;\s]\s*(-?\d+(?:[.,]\d+)?)$/);
+  const num = (v: string) => parseFloat(v.replace(',', '.'));
+  let lat: number | undefined;
+  let lng: number | undefined;
+  if (dec && !(dec[1].includes(',') && dec[2].includes(','))) {
+    lat = num(dec[1]);
+    lng = num(dec[2]);
+  } else {
+    const rx = /(-?\d+(?:[.,]\d+)?)\s*°\s*(?:(\d+(?:[.,]\d+)?)\s*'\s*)?(?:(\d+(?:[.,]\d+)?)\s*(?:"|'')\s*)?([NSEWO])?/gi;
+    const parts = [...s.matchAll(rx)].filter((m) => m[0].includes('°'));
+    if (parts.length !== 2) return null;
+    const val = (m: RegExpMatchArray) => {
+      const d = num(m[1]);
+      const v = Math.abs(d) + (m[2] ? num(m[2]) / 60 : 0) + (m[3] ? num(m[3]) / 3600 : 0);
+      const h = (m[4] ?? '').toUpperCase();
+      return { v: d < 0 || h === 'S' || h === 'W' || h === 'O' ? -v : v, h };
+    };
+    const a = val(parts[0]);
+    const b = val(parts[1]);
+    // Si el primero es E/W, van al revés (lng, lat)
+    if (a.h === 'E' || a.h === 'W' || a.h === 'O' || b.h === 'N' || b.h === 'S') [lat, lng] = [b.v, a.v];
+    else [lat, lng] = [a.v, b.v];
+  }
+  if (lat == null || lng == null || !isFinite(lat) || !isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+  return { lat, lng };
+}

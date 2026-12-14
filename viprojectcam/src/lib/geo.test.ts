@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Wall } from '../types';
 import {
+  parseCoords,
   bearingDeg, coneRing, dest, distM, imagePxToLatLng, isObstructed, latLngToImagePx,
   metersPerPixelFromCalibration, overlayCorners, wallShadow,
 } from './geo';
@@ -81,5 +82,20 @@ describe('plano y calibración', () => {
     const [tl, tr, , bl] = overlayCorners(o);
     expect(distM(tl, tr)).toBeCloseTo(100, 0);
     expect(distM(tl, bl)).toBeCloseTo(75, 0);
+  });
+});
+
+describe('coordenadas escritas a mano', () => {
+  it('grados, minutos y segundos como Google Earth', () => {
+    const c = parseCoords(`7°42'14.38"S 77°38'43.61"W`)!;
+    expect(c.lat).toBeCloseTo(-7.703994, 5);
+    expect(c.lng).toBeCloseTo(-77.645447, 5);
+  });
+  it('decimales y oeste como O', () => {
+    expect(parseCoords('40.4168, -3.7038')).toEqual({ lat: 40.4168, lng: -3.7038 });
+    expect(parseCoords(`40°25'0"N 3°42'13"O`)!.lng).toBeCloseTo(-3.70361, 4);
+  });
+  it('texto normal no son coordenadas', () => {
+    expect(parseCoords('Calle Mayor 1, Madrid')).toBeNull();
   });
 });

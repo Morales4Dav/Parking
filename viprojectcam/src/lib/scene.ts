@@ -417,8 +417,8 @@ export function buildScene(floor: Floor, o: SceneOptions) {
 }
 
 /** Caja que contiene los conos de las cámaras indicadas (para encuadres e informe). */
-export function sceneBounds(states: CameraState[], ids?: string[]): [[number, number], [number, number]] | null {
-  const pts: LatLng[] = [];
+export function sceneBounds(states: CameraState[], ids?: string[], extra: LatLng[] = []): [[number, number], [number, number]] | null {
+  const pts: LatLng[] = [...extra];
   for (const s of states) {
     if (ids && !ids.includes(s.cam.id)) continue;
     pts.push(s.cam.position);

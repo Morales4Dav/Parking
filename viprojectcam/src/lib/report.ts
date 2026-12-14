@@ -1,11 +1,13 @@
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import type { GeoJSONSource, Map as MlMap } from 'maplibre-gl';
-import type { Project, User } from '../types';
+import type { LatLng, Project, User } from '../types';
 import { CATEGORY_LABEL, FORM_LABEL, refOf } from '../data/catalog';
 import { buildScene, sceneBounds, type CameraState } from './scene';
 import { DORI_COLOR, DORI_LABEL, DORI_ORDER, DORI_PPM, SOURCE_LABEL, cardinal, platePixels, tiltText } from './optics';
-import { distM } from './geo';
+import { distM, fmtM, overlayCorners } from './geo';
+import { analyzeNetwork, fresnelM, radioOf, radioProfile, type RadioProfile } from './network';
+import { MEDIUM_LABEL, NET_KIND_LABEL, netProduct } from '../data/network';
 import { sideViewSvg } from './sideView';
 import { budgetLines } from './budget';
 import { mapRef, waitIdle } from './mapRef';
@@ -82,6 +84,33 @@ async function captureMap(map: MlMap, project: Project, bounds: [[number, number
     }
   }
   g.globalAlpha = 1;
+  // Red: longitud de cada tramo y etiqueta de cada equipo (en el mapa son HTML)
+  const net = analyzeNetwork(project, floor);
+  for (const li of net.links.values()) {
+    if (!li.a || !li.b) continue;
+    const a = map.project([li.a.position.lng, li.a.position.lat]);
+    const b = map.project([li.b.position.lng, li.b.position.lat]);
+    const len = li.link.medium === 'radio' ? kmTxt(li.straightM) : fmtM(li.cableM, 0);
+    label(g, len, ((a.x + b.x) / 2) * dpr, ((a.y + b.y) / 2) * dpr, k * 0.85);
+  }
+  for (const n of floor.nodes ?? []) {
+    const p0 = map.project([n.position.lng, n.position.lat]);
+    const x = p0.x * dpr;
+    const y = p0.y * dpr;
+    g.font = `700 ${11 * k}px Inter, sans-serif`;
+    const w = g.measureText(n.label).width + 12 * k;
+    g.fillStyle = '#fff';
+    g.strokeStyle = n.kind === 'radio' ? '#7c3aed' : '#0b1633';
+    g.lineWidth = 2 * k;
+    g.beginPath();
+    g.roundRect(x - w / 2, y - 10 * k, w, 20 * k, 5 * k);
+    g.fill();
+    g.stroke();
+    g.fillStyle = '#0b1633';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(n.label, x, y + 0.5);
+  }
   // Medidas de la regla
   for (const m of floor.markups.filter((x) => x.kind === 'regla' && x.points.length === 2)) {
     const a = map.project([m.points[0].lng, m.points[0].lat]);
@@ -115,6 +144,85 @@ async function captureMap(map: MlMap, project: Project, bounds: [[number, number
   g.fillText(`${nice} m`, c.width - barPx / 2 - 20 * k, c.height - 24 * k);
 
   return { url: c.toDataURL('image/jpeg', 0.9), w: c.width, h: c.height };
+}
+
+const kmTxt = (m: number) => (m >= 1000 ? `${(m / 1000).toLocaleString('es-ES', { maximumFractionDigits: 2 })} km` : fmtM(m, 0));
+
+/** Todo lo que hay en el plano además de las cámaras: equipos de red, figuras, muros y el plano subido. */
+function extraPoints(project: Project): LatLng[] {
+  const f = project.floors[0];
+  const pts: LatLng[] = [...(f.nodes ?? []).map((n) => n.position), ...f.markups.flatMap((m) => m.points), ...f.walls.flatMap((w) => [w.a, w.b])];
+  for (const o of f.overlays) if (o.calibration || project.base === 'plano') pts.push(...overlayCorners(o));
+  return pts;
+}
+
+/** Perfil de un radioenlace dibujado en un lienzo (como el del panel del tramo). */
+function profileImage(p: RadioProfile, aLabel: string, bLabel: string): Snapshot {
+  const W = 900;
+  const H = 300;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#fff';
+  g.fillRect(0, 0, W, H);
+  const N = 60;
+  const line = (d: number) => p.ha + ((p.hb - p.ha) * d) / p.D;
+  const zone = Array.from({ length: N + 1 }, (_, i) => {
+    const d = (p.D * i) / N;
+    const r = i === 0 || i === N ? 0 : fresnelM(d, p.D - d, p.ghz);
+    return { d, up: line(d) + r, lo: line(d) - r, lo60: line(d) - 0.6 * r };
+  });
+  const zs = [...p.pts.map((x) => x.g), ...p.walls.map((w) => w.top), ...zone.map((z) => z.up), ...zone.map((z) => z.lo)];
+  const yMin = Math.min(...zs) - 2;
+  const yMax = Math.max(...zs) + 4;
+  const X = (d: number) => 16 + (d / Math.max(p.D, 1)) * (W - 32);
+  const Y = (z: number) => H - 10 - ((z - yMin) / (yMax - yMin)) * (H - 50);
+  const bad = (d: number, top: number) => top > line(d) - 0.6 * fresnelM(Math.max(d, 0.1), Math.max(p.D - d, 0.1), p.ghz);
+  // zona de Fresnel
+  g.beginPath();
+  zone.forEach((z, i) => (i ? g.lineTo(X(z.d), Y(z.up)) : g.moveTo(X(z.d), Y(z.up))));
+  [...zone].reverse().forEach((z) => g.lineTo(X(z.d), Y(z.lo)));
+  g.closePath();
+  g.fillStyle = 'rgba(124,58,237,0.12)';
+  g.fill();
+  g.setLineDash([8, 5]);
+  g.strokeStyle = 'rgba(124,58,237,0.7)';
+  g.lineWidth = 2;
+  g.beginPath();
+  zone.forEach((z, i) => (i ? g.lineTo(X(z.d), Y(z.lo60)) : g.moveTo(X(z.d), Y(z.lo60))));
+  g.stroke();
+  g.setLineDash([]);
+  // suelo
+  g.beginPath();
+  g.moveTo(X(0), H);
+  for (const x of p.pts) g.lineTo(X(x.d), Y(x.g));
+  g.lineTo(X(p.D), H);
+  g.closePath();
+  g.fillStyle = 'rgba(168,162,158,0.5)';
+  g.fill();
+  g.strokeStyle = '#57534e';
+  g.lineWidth = 2;
+  g.stroke();
+  for (const w of p.walls) { g.fillStyle = bad(w.d, w.top) ? '#dc2626' : '#44403c'; g.fillRect(X(w.d) - 4, Y(w.top), 8, Math.max(2, Y(w.g) - Y(w.top))); }
+  g.fillStyle = '#dc2626';
+  for (const x of p.pts.slice(1, -1)) if (bad(x.d, x.g)) g.fillRect(X(x.d) - 3, Y(x.g) - 8, 7, 8);
+  // mástiles y línea de vista
+  g.strokeStyle = '#0b1633';
+  g.lineWidth = 6;
+  g.beginPath(); g.moveTo(X(0), Y(p.pts[0].g)); g.lineTo(X(0), Y(p.ha)); g.stroke();
+  g.beginPath(); g.moveTo(X(p.D), Y(p.pts[p.pts.length - 1].g)); g.lineTo(X(p.D), Y(p.hb)); g.stroke();
+  g.strokeStyle = p.worst < 0 ? '#dc2626' : '#7c3aed';
+  g.lineWidth = 3;
+  g.beginPath(); g.moveTo(X(0), Y(p.ha)); g.lineTo(X(p.D), Y(p.hb)); g.stroke();
+  g.fillStyle = '#0b1633';
+  g.font = '600 22px Inter, sans-serif';
+  g.textBaseline = 'top';
+  g.textAlign = 'left';
+  g.fillText(`${aLabel} · ${Math.round(p.ha)} m`, X(0) + 8, 8);
+  g.textAlign = 'right';
+  g.fillText(`${bLabel} · ${Math.round(p.hb)} m`, X(p.D) - 8, 8);
+  return { url: c.toDataURL('image/jpeg', 0.9), w: W, h: H };
 }
 
 function label(g: CanvasRenderingContext2D, text: string, x: number, y: number, k: number) {
@@ -244,7 +352,7 @@ const keyRange = (s: CameraState) =>
 /* ---------- informe ---------- */
 
 /** Páginas que se incluyen en el informe (por defecto, todas). */
-export interface ReportPages { general: boolean; resumen: boolean; cams: string[] | 'all' }
+export interface ReportPages { general: boolean; resumen: boolean; red?: boolean; cams: string[] | 'all' }
 
 export async function generateReport(
   project: Project, author: User | undefined, onProgress?: (msg: string) => void,
@@ -258,7 +366,10 @@ export async function generateReport(
   const states = scene.states;
   const saved = { center: map.getCenter(), zoom: map.getZoom() };
   const camStates = pages.cams === 'all' ? states : states.filter((s) => (pages.cams as string[]).includes(s.cam.id));
-  const total = (pages.general ? 1 : 0) + (pages.resumen ? 1 : 0) + camStates.length;
+  const fl = project.floors[0];
+  const hasNet = !!(fl.nodes?.length || fl.links?.length);
+  const wantNet = hasNet && pages.red !== false;
+  const total = (pages.general ? 1 : 0) + (pages.resumen ? 1 : 0) + (wantNet ? 1 : 0) + camStates.length;
   if (!total) throw new Error('Elige al menos una página');
   let pageNo = 0;
   const nextPage = () => { if (pageNo++ > 0) doc.addPage(); return pageNo; };
@@ -277,7 +388,7 @@ export async function generateReport(
     /* 1 · Plano general */
     if (pages.general) {
     onProgress?.('Plano general…');
-    const all = sceneBounds(states);
+    const all = sceneBounds(states, undefined, extraPoints(project));
     const general = all ? await captureMap(map, project, all, null) : null;
     header(doc, project, 'Plano general', nextPage(), total);
     doc.setFont('helvetica', 'bold');
@@ -285,7 +396,7 @@ export async function generateReport(
     doc.text(project.name, 10, 25);
     doc.setFont('helvetica', 'normal');
     if (general) fitImage(doc, general, 10, 30, 200, 170);
-    else { doc.setFontSize(10); doc.text('Sin cámaras en el plano.', 12, 40); }
+    else { doc.setFontSize(10); doc.text('Plano vacío.', 12, 40); }
     y = kv(doc, [
       ['Cliente', project.client ?? '-'],
       ['Dirección', (project.address ?? (project.base === 'plano' ? 'Solo plano' : '-')).slice(0, 40)],
@@ -363,6 +474,84 @@ export async function generateReport(
       }
     }
 
+    }
+
+    /* 2b · Red de comunicaciones */
+    if (wantNet) {
+      onProgress?.('Red de comunicaciones…');
+      header(doc, project, 'Red de comunicaciones', nextPage(), total);
+      const rep = analyzeNetwork(project, fl);
+      y = subTitle(doc, 'Tramos', 10, 22);
+      autoTableT(doc, {
+        startY: y,
+        margin: { left: 10, right: 10 },
+        headStyles: { fillColor: NAVY, textColor: 255, fontStyle: 'bold' }, alternateRowStyles: { fillColor: [246, 246, 246] }, styles: { fontSize: 7.5, cellPadding: 1.4, textColor: INK, lineColor: [227, 227, 227] },
+        head: [['Tramo', 'Medio', 'Producto', 'Longitud', 'Vídeo', 'Capacidad', 'Visión / Fresnel', 'Estado']],
+        body: [...rep.links.values()].map((li) => {
+          const radio = li.link.medium === 'radio';
+          const prod = radio ? '' : netProduct(li.link.productId)?.name ?? li.link.productId ?? '';
+          const err = li.issues.some((x) => x.level === 'error');
+          const fz = li.fresnelClear;
+          return [
+            `${li.a?.label ?? '?'} – ${li.b?.label ?? '?'}`,
+            MEDIUM_LABEL[li.link.medium] ?? li.link.medium,
+            prod,
+            radio ? kmTxt(li.straightM) : `${fmtM(li.cableM, 0)} (recta ${fmtM(li.straightM, 0)})`,
+            li.mbps ? `${Math.round(li.mbps)} Mbps` : '-',
+            li.capacityMbps != null ? `~${Math.round(li.capacityMbps)} Mbps` : '-',
+            !radio ? '-' : fz == null ? 'sin relieve' : fz < 0 ? 'sin visión directa' : `${Math.round(Math.min(fz, 1) * 100)} % despejada`,
+            err ? 'error' : li.issues.length ? 'aviso' : 'correcto',
+          ];
+        }),
+      });
+      y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 6;
+      const nodes = fl.nodes ?? [];
+      if (nodes.length) {
+        y = subTitle(doc, 'Equipos', 10, y);
+        autoTableT(doc, {
+          startY: y,
+          margin: { left: 10, right: 10 },
+          headStyles: { fillColor: NAVY, textColor: 255, fontStyle: 'bold' }, alternateRowStyles: { fillColor: [246, 246, 246] }, styles: { fontSize: 7.5, cellPadding: 1.4, textColor: INK, lineColor: [227, 227, 227] },
+          head: [['Equipo', 'Tipo', 'Producto', 'Altura', 'Ubicación']],
+          body: nodes.map((n) => [n.label, NET_KIND_LABEL[n.kind] ?? n.kind, netProduct(n.productId)?.name ?? n.productId, `${f1(n.heightM)} m`, `${n.position.lat.toFixed(5)}, ${n.position.lng.toFixed(5)}`]),
+        });
+        y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 6;
+      }
+      // Perfiles de los radioenlaces, dos por fila
+      const radios = [...rep.links.values()].filter((li) => li.link.medium === 'radio' && li.a?.node && li.b?.node);
+      let col = 0;
+      let titled = false;
+      for (const li of radios) {
+        const ra = radioOf(li.a!.node!);
+        const rb = radioOf(li.b!.node!);
+        const pr = ra && rb ? radioProfile(project, fl, li.a!, li.b!, (ra.ghz + rb.ghz) / 2) : null;
+        if (!pr) continue;
+        if (col === 0 && y > PAGE_H - 62) break; // no cabe: el resto queda en la tabla
+        if (!titled) { y = subTitle(doc, 'Perfil de los radioenlaces', 10, y); titled = true; }
+        const x = 10 + col * 140;
+        doc.setFontSize(8.5);
+        doc.setFont('helvetica', 'bold');
+        doc.text(`${li.a!.label} – ${li.b!.label} · ${kmTxt(pr.D)} · ${pr.worst < 0 ? 'sin visión directa' : `Fresnel ${Math.round(Math.max(0, Math.min(pr.worst, 1)) * 100)} %`}`, x, y + 3);
+        doc.setFont('helvetica', 'normal');
+        const img = profileImage(pr, li.a!.label, li.b!.label);
+        doc.addImage(img.url, 'JPEG', x, y + 5, 135, 45);
+        col = 1 - col;
+        if (col === 0) y += 58;
+      }
+      if (col === 1) y += 58;
+      const issues = [...new Map([...rep.issues, ...[...rep.links.values()].flatMap((li) => li.issues)].map((x) => [x.text, x])).values()];
+      if (issues.length && y < PAGE_H - 16) {
+        y = subTitle(doc, 'Validación', 10, y);
+        doc.setFontSize(8);
+        for (const it of issues) {
+          const lines = doc.splitTextToSize(`${it.level === 'error' ? '✗' : '!'} ${it.text}`, PAGE_W - 20);
+          if (y + lines.length * 3.6 > PAGE_H - 8) break;
+          doc.setTextColor(it.level === 'error' ? 185 : 146, it.level === 'error' ? 28 : 64, it.level === 'error' ? 28 : 14);
+          doc.text(lines, 10, y);
+          y += lines.length * 3.6;
+        }
+        doc.setTextColor(...INK);
+      }
     }
 
     /* 3 · Una página por cámara */
