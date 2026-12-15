@@ -4,7 +4,7 @@ Recorre categorías de la web pública de Visiotech y descarga la ficha de cada 
 
     python3 scripts/scrape_web_category.py salida.json /es/productos/networking/switching/gestionable [...]
 
-- Lista los productos de cada categoría página a página («/results,1-60», «/results,61-60»…).
+- Lista los productos de cada categoría página a página («/results,1-60», «/results,31-60»…: la web da 30 por página).
 - De cada ficha guarda: referencia y nombre (del <title>: «Nombre | REF»), URL, categoría y la tabla de specs.
 - Reanudable: lo que ya está en salida.json no se vuelve a pedir. Va despacio (1 petición/s).
 """
@@ -41,7 +41,7 @@ def list_category(path: str, delay: float) -> list[str]:
         if not new:
             break
         seen += new
-        start += 60
+        start += len(links)
         time.sleep(delay)
     return seen
 
