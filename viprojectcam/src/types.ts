@@ -175,6 +175,11 @@ export interface PlacedCamera {
    * (si no, el recomendado).
    */
   power?: { mode: 'poe' | 'solar'; dayW?: number; nightW?: number; kitId?: string };
+  /**
+   * Montaje: dónde va (poste, esquina, pared o techo), accesorios elegidos (si no, los
+   * recomendados) y poste de Visiotech si va en poste.
+   */
+  mount?: { on: MountOn; acc?: string[]; pole?: string };
   notes?: string;
   locked?: boolean;
   color?: string;
@@ -266,4 +271,10 @@ export interface CameraProduct {
   channels?: ChannelSpec[];
   /** Consumo de la ficha web: máximo, sin IR (día), medio 24 h; y qué tensión admite. */
   power?: { maxW?: number; dayW?: number; avgW?: number; src: 'ficha' | 'va'; dc12?: boolean; dc24?: boolean; poeOnly?: boolean; text?: string };
+  /** Soportes y cajas compatibles (de la web). [] = la cámara no tiene ninguno. */
+  acc?: CameraAccessory[];
 }
+
+export type MountOn = 'poste' | 'esquina' | 'pared' | 'techo';
+/** Accesorio de montaje compatible con una cámara: tipo, referencia, recomendado, montajes en que se usa y piezas con las que se monta. */
+export interface CameraAccessory { t: 'caja' | MountOn | 'otros'; r: string; rec?: boolean; m: MountOn[]; w?: string[] }

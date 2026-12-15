@@ -119,7 +119,7 @@ export interface FeedbackItem {
   userId: string;
   userName: string;
   userEmail: string;
-  kind: 'error' | 'mejora' | 'otro';
+  kind: 'error' | 'mejora' | 'soporte' | 'otro';
   text: string;
   context: { view?: string; projectName?: string; camera?: { label: string; ref: string }; version?: string; userAgent?: string; screen?: string };
   status: 'nuevo' | 'revisando' | 'hecho' | 'descartado';
@@ -136,5 +136,5 @@ export const STATUS_STYLE: Record<FeedbackItem['status'], string> = {
   hecho: 'bg-emerald-100 text-emerald-800',
   descartado: 'bg-slate-200 text-slate-600',
 };
-export const KIND_STYLE: Record<FeedbackItem['kind'], string> = { error: 'bg-red-100 text-red-700', mejora: 'bg-violet-100 text-violet-800', otro: 'bg-slate-100 text-slate-700' };
-export const KIND_LABEL: Record<FeedbackItem['kind'], string> = { error: 'Error', mejora: 'Mejora', otro: 'Otro' };
+export const KIND_STYLE: Record<FeedbackItem['kind'], string> = { error: 'bg-red-100 text-red-700', mejora: 'bg-violet-100 text-violet-800', soporte: 'bg-amber-100 text-amber-800', otro: 'bg-slate-100 text-slate-700' };
+export const KIND_LABEL: Record<FeedbackItem['kind'], string> = { error: 'Error', mejora: 'Mejora', soporte: 'Cámara sin soporte', otro: 'Otro' };

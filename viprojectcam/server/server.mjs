@@ -387,7 +387,7 @@ route('GET', /^\/api\/admin\/stats$/, async (_req, res) => {
 // Feedback
 route('POST', /^\/api\/feedback$/, async (req, res, me) => {
   const b = await readJson(req);
-  const kind = ['error', 'mejora', 'otro'].includes(b.kind) ? b.kind : 'otro';
+  const kind = ['error', 'mejora', 'soporte', 'otro'].includes(b.kind) ? b.kind : 'otro';
   const text = str(b.text, 5000);
   if (text.length < 3) fail(400, 'Escribe el comentario');
   const shot = typeof b.screenshot === 'string' && /^data:image\/(jpeg|png);base64,/.test(b.screenshot) && b.screenshot.length < 4_000_000 ? b.screenshot : null;

@@ -12,6 +12,7 @@ import { fmtM } from '../../lib/geo';
 import { sideViewSvg } from '../../lib/sideView';
 import { Kpi, NumField, Section, Slider, SourceBadge } from './ui';
 import PowerSection from './PowerSection';
+import MountSection from './MountSection';
 import { GENERIC_KIND_LABEL, THERMAL_RESOLUTIONS, VISIBLE_RESOLUTIONS, defaultGeneric, type GenericSpec } from '../../lib/generic';
 import { SENSOR_WIDTH_MM, tiltSlider, tiltText } from '../../lib/optics';
 import TargetSim from './TargetSim';
@@ -327,6 +328,7 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
         )}
         <TerrainInfoBox cs={cs} project={project} />
       </Section>
+      {!cam.parentId && <MountSection cam={cam} product={p} readOnly={!!roInstall} onChange={(mt) => up({ mount: mt })} />}
 
       {/* 4 · Vista lateral y cielo */}
       <Section title="Vista lateral">

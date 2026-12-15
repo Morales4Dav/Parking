@@ -1,4 +1,5 @@
 import type { PlacedCamera, Project } from '../types';
+import { ACC_LABEL, POLES, chosenAcc } from './mounts';
 import { CATEGORY_LABEL, FORM_LABEL, productFor, refOf } from '../data/catalog';
 import { analyticsById } from '../data/analytics';
 import { resolveAnalytics } from './analytics';
@@ -8,8 +9,8 @@ import { planRecording } from './recording';
 import { cameraPower, solarKit, solarSizing } from './power';
 
 /** De momento el presupuesto solo lista cámaras IP (sin soportes, cajas, grabadores ni licencias). */
-export type BudgetCategory = 'Cámaras' | 'Grabación' | 'Analítica' | 'Alimentación' | 'Comunicaciones';
-export const BUDGET_CATEGORIES: BudgetCategory[] = ['Cámaras', 'Grabación', 'Analítica', 'Alimentación', 'Comunicaciones'];
+export type BudgetCategory = 'Cámaras' | 'Grabación' | 'Analítica' | 'Alimentación' | 'Soportes' | 'Comunicaciones';
+export const BUDGET_CATEGORIES: BudgetCategory[] = ['Cámaras', 'Grabación', 'Analítica', 'Alimentación', 'Soportes', 'Comunicaciones'];
 
 export interface BudgetLine {
   key: string;
@@ -52,7 +53,7 @@ export function budgetLines(project: Project): BudgetLine[] {
       units: project.budgetUnits?.[key] ?? labels.length,
     };
   });
-  return [...cameraLines, ...recorderLines(project), ...analyticsLines(project), ...powerLines(project), ...networkLines(project)];
+  return [...cameraLines, ...recorderLines(project), ...analyticsLines(project), ...powerLines(project), ...mountLines(project), ...networkLines(project)];
 }
 
 /** Alimentación: el kit solar de cada cámara que va con panel solar (y el inyector PoE si lo necesita). */
@@ -82,6 +83,24 @@ export function powerLines(project: Project): BudgetLine[] {
   if (pending.length) out.push(line('pow:pendiente', 'Kit solar (a definir)', 'Ningún kit llega al consumo: escribe el consumo medio o elige un kit', pending));
   if (inj.length) out.push(line('pow:inyector', 'Inyector PoE 12 V (genérico)', 'Para cámaras que solo se alimentan por PoE desde un kit de 12 V', inj));
   return out;
+}
+
+/** Soportes, cajas y postes de cada cámara según su montaje. */
+export function mountLines(project: Project): BudgetLine[] {
+  const by = new Map<string, { desc: string; labels: string[] }>();
+  const add = (ref: string, desc: string, label: string) => { const e = by.get(ref) ?? { desc, labels: [] }; e.labels.push(label); by.set(ref, e); };
+  for (const f of project.floors) {
+    for (const cam of f.devices) {
+      if (cam.parentId || !cam.mount) continue;
+      const p = productFor(cam);
+      if (!p) continue;
+      if (cam.mount.pole) { const pole = POLES.find((x) => x.id === cam.mount!.pole); if (pole) add(pole.id, `Poste de ${String(pole.heightM).replace('.', ',')} m`, cam.label); }
+      for (const r of chosenAcc(cam, p)) { const a = p.acc?.find((x) => x.r === r); if (a) add(r, ACC_LABEL[a.t], cam.label); }
+    }
+  }
+  return [...by].map(([ref, e]) => ({
+    key: `mnt:${ref}`, category: 'Soportes' as const, reference: ref, description: e.desc, cameras: e.labels.sort(sortLabels), origin: 'Del plano' as const, computedUnits: e.labels.length, units: project.budgetUnits?.[`mnt:${ref}`] ?? e.labels.length,
+  }));
 }
 
 /** Servidores mínimos que cubren n canales (de mayor a menor). */
