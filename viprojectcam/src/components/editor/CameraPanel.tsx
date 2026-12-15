@@ -11,7 +11,8 @@ import {
 import { fmtM } from '../../lib/geo';
 import { sideViewSvg } from '../../lib/sideView';
 import { Kpi, NumField, Section, Slider, SourceBadge } from './ui';
-import { THERMAL_RESOLUTIONS, VISIBLE_RESOLUTIONS, defaultGeneric, type GenericSpec } from '../../lib/generic';
+import PowerSection from './PowerSection';
+import { GENERIC_KIND_LABEL, THERMAL_RESOLUTIONS, VISIBLE_RESOLUTIONS, defaultGeneric, type GenericSpec } from '../../lib/generic';
 import { SENSOR_WIDTH_MM, tiltSlider, tiltText } from '../../lib/optics';
 import TargetSim from './TargetSim';
 import CameraView3D from './CameraView3D';
@@ -20,7 +21,7 @@ import { useEffect, useState } from 'react';
 import CameraIcon, { FORM_NAME } from '../CameraIcon';
 import ProductThumb from '../ProductThumb';
 
-type Tab = 'resumen' | 'instalacion' | 'alcance' | 'analitica' | 'canales';
+type Tab = 'resumen' | 'instalacion' | 'alcance' | 'analitica' | 'alimentacion' | 'canales';
 /** Se recuerda la pestaña al pasar de una cámara a otra. */
 let lastTab: Tab = 'resumen';
 let lastView: 'street' | 'sim' = 'street';
@@ -98,7 +99,7 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
 
   const showAnalytics = supportsAnalytics(p) && !cam.parentId;
   const showChannels = !!p.channels?.length && !cam.parentId;
-  const tabs: [Tab, string][] = [['resumen', 'Resumen'], ['instalacion', 'Instalación'], ['alcance', 'Alcance'], ...(showAnalytics ? [['analitica', 'Analítica'] as [Tab, string]] : []), ...(showChannels ? [['canales', 'Canales'] as [Tab, string]] : [])];
+  const tabs: [Tab, string][] = [['resumen', 'Resumen'], ['instalacion', 'Instalación'], ['alcance', 'Alcance'], ...(showAnalytics ? [['analitica', 'Analítica'] as [Tab, string]] : []), ...(!cam.parentId ? [['alimentacion', 'Alimentación'] as [Tab, string]] : []), ...(showChannels ? [['canales', 'Canales'] as [Tab, string]] : [])];
   const current: Tab = tabs.some(([k]) => k === tab) ? tab : 'resumen';
   const setTabK = (k: Tab) => { lastTab = k; setTab(k); };
   const anaLabel = cs.analytics ? (cs.analytics.method === 'camara' ? 'Analítica de la cámara' : cs.analytics.product ? `${cs.analytics.product.vendor} ${cs.analytics.product.product}` : 'Analítica') : null;
@@ -148,7 +149,7 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
 
       {cam.parentId && <div className="mx-3 mt-3 overflow-hidden rounded-md"><BlindCoverChildNote cam={cam} floor={floor} /></div>}
 
-      <div className="tabs mx-4 mt-4 !gap-3.5 text-[14px]">
+      <div className="tabs mx-4 mt-4 flex-wrap !gap-x-3.5 !gap-y-1 text-[14px]">
         {tabs.map(([k, l]) => (
           <button key={k} className={current === k ? 'tab-on' : 'tab'} onClick={() => setTabK(k)}>{l}</button>
         ))}
@@ -433,6 +434,8 @@ export default function CameraPanel({ cam, floor, readOnly }: { cam: PlacedCamer
 
       {current === 'analitica' && <AnalyticsSection cs={cs} readOnly={readOnly} onChange={(a) => up({ analytics: a })} />}
 
+      {current === 'alimentacion' && <PowerSection cam={cam} product={p} floor={floor} readOnly={!!ro} onChange={(pw) => up({ power: pw })} />}
+
       {current === 'canales' && project && <ChannelsSection cs={cs} floor={floor} project={project} readOnly={readOnly} activeCh={selCh} />}
     </div>
   );
@@ -528,9 +531,9 @@ function GenericEditor({ g, readOnly, onChange }: { g: GenericSpec; readOnly: bo
   return (
     <Section title="Datos de la cámara genérica" right={<SourceBadge s="calculado" />}>
       <div className="mb-2 flex gap-1.5">
-        {(['visible', 'termica'] as const).map((k) => (
+        {(['visible', 'termica', 'biespectro'] as const).map((k) => (
           <button key={k} disabled={readOnly} className={g.kind === k ? 'chip-on' : 'chip'} onClick={() => g.kind !== k && onChange({ ...defaultGeneric(k), form: g.form })}>
-            {k === 'visible' ? 'Visible' : 'Térmica'}
+            {GENERIC_KIND_LABEL[k]}
           </button>
         ))}
       </div>
@@ -539,8 +542,9 @@ function GenericEditor({ g, readOnly, onChange }: { g: GenericSpec; readOnly: bo
           {(['bullet', 'domo', 'turret', 'ptz', 'fisheye', 'otra'] as const).map((f) => <option key={f} value={f}>{FORM_LABEL[f]}</option>)}
         </select>
       ))}
-      {g.kind === 'termica' && g.thermal ? (
+      {g.kind !== 'visible' && g.thermal ? (
         <>
+          {g.kind === 'biespectro' && <div className="mt-1 text-xs font-semibold text-slate-500">Parte térmica</div>}
           {row('Resolución térmica', (
             <select className={sel} disabled={readOnly} value={tKey} onChange={(e) => { const [w, h] = e.target.value.split('x').map(Number); set({ thermal: { ...g.thermal!, w, h }, w, h }); }}>
               {THERMAL_RESOLUTIONS.map((r) => <option key={`${r.w}x${r.h}`} value={`${r.w}x${r.h}`}>{r.w} × {r.h}</option>)}
@@ -551,6 +555,24 @@ function GenericEditor({ g, readOnly, onChange }: { g: GenericSpec; readOnly: bo
               {[12, 17].map((x) => <option key={x} value={x}>{x} µm</option>)}
             </select>
           ))}
+          {g.kind === 'biespectro' && g.vis && (
+            <div className="mt-2 rounded-md bg-[#f6f6f6] px-2.5 py-1.5">
+              <div className="text-xs font-semibold text-slate-500">Parte visible</div>
+              {row('Resolución', (
+                <select className={sel} disabled={readOnly} value={`${g.vis.w}x${g.vis.h}`} onChange={(e) => { const [w, h] = e.target.value.split('x').map(Number); set({ vis: { ...g.vis!, w, h } }); }}>
+                  {VISIBLE_RESOLUTIONS.map((r) => <option key={`${r.w}x${r.h}`} value={`${r.w}x${r.h}`}>{r.label}</option>)}
+                </select>
+              ))}
+              {row('Sensor', (
+                <select className={sel} disabled={readOnly} value={g.vis.sensor} onChange={(e) => set({ vis: { ...g.vis!, sensor: e.target.value } })}>
+                  {Object.keys(SENSOR_WIDTH_MM).map((k) => <option key={k} value={k}>{k}</option>)}
+                </select>
+              ))}
+              {row('Focal (mm)', <NumField value={g.vis.lensMm} min={0.8} max={300} disabled={readOnly} onChange={(v) => v && set({ vis: { ...g.vis!, lensMm: v } })} />)}
+              {row('Alcance IR (m)', <NumField value={g.vis.irM} min={0} max={500} allowEmpty disabled={readOnly} onChange={(v) => set({ vis: { ...g.vis!, irM: v || undefined } })} />)}
+            </div>
+          )}
+          {g.kind === 'biespectro' && <div className="mt-2 text-xs font-semibold text-slate-500">Lente térmica</div>}
         </>
       ) : (
         <>
@@ -604,7 +626,7 @@ function GenericEditor({ g, readOnly, onChange }: { g: GenericSpec; readOnly: bo
           </div>
         )}
       </details>
-      <p className="mt-2 text-[11px] text-slate-500">Con estos datos la app calcula ángulo, {g.kind === 'termica' ? 'Johnson y analítica' : 'DORI'} y zona ciega.</p>
+      <p className="mt-2 text-[11px] text-slate-500">Con estos datos la app calcula ángulo, {g.kind === 'visible' ? 'DORI' : 'Johnson y analítica'} y zona ciega.</p>
     </Section>
   );
 }

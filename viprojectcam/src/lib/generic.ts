@@ -3,7 +3,7 @@ import { SENSOR_WIDTH_MM, hfovFromSensor } from './optics';
 
 /** Datos de una cámara genérica (fuera de catálogo) que escribe el usuario. */
 export interface GenericSpec {
-  kind: 'visible' | 'termica';
+  kind: 'visible' | 'termica' | 'biespectro';
   form: CameraProduct['form'];
   /** Visible: resolución y formato de sensor. */
   w: number;
@@ -18,14 +18,20 @@ export interface GenericSpec {
   dori?: DORI;
   /** Térmica: resolución térmica y tamaño de píxel. */
   thermal?: { w: number; h: number; pitchUm: number };
+  /** Biespectro: su canal visible (resolución, sensor, focal fija e IR). */
+  vis?: { w: number; h: number; sensor: string; lensMm: number; irM?: number };
 }
 
 export const GENERIC_ID = 'GENERICA';
 export const GENERIC_LABEL = 'Cámara genérica';
 
+export const GENERIC_KIND_LABEL: Record<GenericSpec['kind'], string> = { visible: 'Visible', termica: 'Térmica', biespectro: 'Biespectro' };
+
 export const defaultGeneric = (kind: GenericSpec['kind']): GenericSpec =>
   kind === 'termica'
     ? { kind, form: 'bullet', w: 384, h: 288, sensor: '12 µm', lensMinMm: 15, lensMaxMm: 15, thermal: { w: 384, h: 288, pitchUm: 12 } }
+    : kind === 'biespectro'
+    ? { kind, form: 'bullet', w: 384, h: 288, sensor: '12 µm', lensMinMm: 15, lensMaxMm: 15, thermal: { w: 384, h: 288, pitchUm: 12 }, vis: { w: 2688, h: 1520, sensor: '1/2.8"', lensMm: 8, irM: 40 } }
     : { kind, form: 'bullet', w: 2688, h: 1520, sensor: '1/2.8"', lensMinMm: 2.8, lensMaxMm: 2.8, irM: 30 };
 
 export const VISIBLE_RESOLUTIONS = [
@@ -59,10 +65,10 @@ export function genericProduct(g: GenericSpec): CameraProduct {
   const vari = g.lensMaxMm > g.lensMinMm;
   const dori = g.dori && g.dori.D > 0 && g.dori.O > 0 && g.dori.R > 0 && g.dori.I > 0 ? g.dori : undefined;
   let p: CameraProduct;
-  if (g.kind === 'termica' && g.thermal) {
+  if ((g.kind === 'termica' || g.kind === 'biespectro') && g.thermal) {
     const sw = (g.thermal.w * g.thermal.pitchUm) / 1000;
     p = {
-      id: GENERIC_ID, displayRef: `${GENERIC_LABEL} térmica`, brand: 'Genérica', category: 'termica', form: g.form,
+      id: GENERIC_ID, displayRef: `${GENERIC_LABEL} ${g.kind === 'biespectro' ? 'biespectro' : 'térmica'}`, brand: 'Genérica', category: 'termica', form: g.form,
       resolution: { mp: Math.round((g.thermal.w * g.thermal.h) / 1e4) / 100, w: g.thermal.w, h: g.thermal.h },
       sensor: `${g.thermal.pitchUm} µm`,
       lens: { type: vari ? 'varifocal' : 'fija', minMm: g.lensMinMm, maxMm: g.lensMaxMm },
@@ -70,6 +76,9 @@ export function genericProduct(g: GenericSpec): CameraProduct {
       thermal: { ...g.thermal, johnson: johnsonFrom(g.lensMinMm, g.thermal.pitchUm) },
       sources: { lens: 'ficha', hfov: g.hfovMinDeg ? 'ficha' : 'calculado' },
       active: true, specsPending: [],
+      ...(g.kind === 'biespectro' && g.vis
+        ? { channels: [{ kind: 'visible' as const, linked: true, resolution: { mp: Math.max(1, Math.round((g.vis.w * g.vis.h) / 1e6)), w: g.vis.w, h: g.vis.h }, sensor: g.vis.sensor, lens: { type: 'fija' as const, minMm: g.vis.lensMm, maxMm: g.vis.lensMm }, irM: g.vis.irM }] }
+        : {}),
     };
   } else {
     const sw = SENSOR_WIDTH_MM[g.sensor] ?? 5.1;

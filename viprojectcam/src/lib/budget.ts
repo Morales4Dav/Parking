@@ -5,10 +5,11 @@ import { resolveAnalytics } from './analytics';
 import { MEDIUM_LABEL, NET_KIND_LABEL, netProduct } from '../data/network';
 import { analyzeNetwork } from './network';
 import { planRecording } from './recording';
+import { cameraPower, solarKit, solarSizing } from './power';
 
 /** De momento el presupuesto solo lista cámaras IP (sin soportes, cajas, grabadores ni licencias). */
-export type BudgetCategory = 'Cámaras' | 'Grabación' | 'Analítica' | 'Comunicaciones';
-export const BUDGET_CATEGORIES: BudgetCategory[] = ['Cámaras', 'Grabación', 'Analítica', 'Comunicaciones'];
+export type BudgetCategory = 'Cámaras' | 'Grabación' | 'Analítica' | 'Alimentación' | 'Comunicaciones';
+export const BUDGET_CATEGORIES: BudgetCategory[] = ['Cámaras', 'Grabación', 'Analítica', 'Alimentación', 'Comunicaciones'];
 
 export interface BudgetLine {
   key: string;
@@ -51,7 +52,36 @@ export function budgetLines(project: Project): BudgetLine[] {
       units: project.budgetUnits?.[key] ?? labels.length,
     };
   });
-  return [...cameraLines, ...recorderLines(project), ...analyticsLines(project), ...networkLines(project)];
+  return [...cameraLines, ...recorderLines(project), ...analyticsLines(project), ...powerLines(project), ...networkLines(project)];
+}
+
+/** Alimentación: el kit solar de cada cámara que va con panel solar (y el inyector PoE si lo necesita). */
+export function powerLines(project: Project): BudgetLine[] {
+  const kits = new Map<string, string[]>();
+  const inj: string[] = [];
+  const pending: string[] = [];
+  for (const f of project.floors) {
+    for (const cam of f.devices) {
+      if (cam.parentId || cam.power?.mode !== 'solar') continue;
+      const p = productFor(cam);
+      if (!p) continue;
+      const loads = [cam, ...f.devices.filter((d) => d.parentId === cam.id)].flatMap((c) => { const q = productFor(c); return q ? [{ power: cameraPower(q, c), product: q }] : []; });
+      const sz = solarSizing(cam.position, loads, cam.power.kitId);
+      if (sz.chosen) kits.set(sz.chosen.kit.id, [...(kits.get(sz.chosen.kit.id) ?? []), cam.label]);
+      else pending.push(cam.label);
+      if (sz.needsPoeInjector) inj.push(cam.label);
+    }
+  }
+  const line = (key: string, ref: string, desc: string, labels: string[]): BudgetLine => ({
+    key, category: 'Alimentación', reference: ref, description: desc, cameras: labels.sort(sortLabels), origin: 'Del plano', computedUnits: labels.length, units: project.budgetUnits?.[key] ?? labels.length,
+  });
+  const out = [...kits].map(([id, labels]) => {
+    const k = solarKit(id)!;
+    return line(`pow:${id}`, id, `Sistema de alimentación autónoma · panel ${k.panelW} W · batería ${Math.round(k.batteryWh)} Wh`, labels);
+  });
+  if (pending.length) out.push(line('pow:pendiente', 'Kit solar (a definir)', 'Ningún kit llega al consumo: escribe el consumo medio o elige un kit', pending));
+  if (inj.length) out.push(line('pow:inyector', 'Inyector PoE 12 V (genérico)', 'Para cámaras que solo se alimentan por PoE desde un kit de 12 V', inj));
+  return out;
 }
 
 /** Servidores mínimos que cubren n canales (de mayor a menor). */

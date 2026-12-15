@@ -7,6 +7,7 @@ import { CATEGORIES_FOR, TYPE_LABEL } from '../ProjectTypes';
 import { mapRef } from '../../lib/mapRef';
 import CameraIcon, { FORM_NAME } from '../CameraIcon';
 import ProductThumb from '../ProductThumb';
+import { GENERIC_KIND_LABEL } from '../../lib/generic';
 
 /** Filtro de resolución (MP nominales; las térmicas por resolución térmica). */
 const MP_BUCKETS: Record<string, (p: CameraProduct) => boolean> = {
@@ -224,8 +225,8 @@ export default function CatalogPanel({ project, readOnly }: { project: Project; 
           <div className="mb-3 rounded-xl border border-dashed border-slate-300 p-2.5">
             <div className="text-sm font-semibold">Cámara genérica</div>
             <div className="mb-2 text-[11px] text-slate-500">Para una cámara fuera de catálogo: luego escribes sus datos.</div>
-            <div className="flex gap-1.5">
-              {(['visible', 'termica'] as const).map((k) => (
+            <div className="flex flex-wrap gap-1.5">
+              {(['visible', 'termica', 'biespectro'] as const).map((k) => (
                 <button
                   key={k}
                   draggable
@@ -234,7 +235,7 @@ export default function CatalogPanel({ project, readOnly }: { project: Project; 
                   className="chip cursor-grab"
                   title="Arrastra al mapa o pulsa para colocar en el centro"
                 >
-                  + {k === 'visible' ? 'Visible' : 'Térmica'}
+                  + {GENERIC_KIND_LABEL[k]}
                 </button>
               ))}
             </div>

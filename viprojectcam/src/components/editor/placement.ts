@@ -10,10 +10,10 @@ export function defaultCamera(productId: string, position: LatLng, project: Proj
   if (project.base === 'plano' && !floor.overlays.some((o) => o.calibration)) {
     return 'Proyecto sobre plano: sube el plano y calíbralo con una cota real antes de colocar cámaras.';
   }
-  // Cámara genérica: «GENERICA:visible» o «GENERICA:termica»
+  // Cámara genérica: «GENERICA:visible», «GENERICA:termica» o «GENERICA:biespectro»
   if (productId.startsWith(GENERIC_ID)) {
-    const kind = productId.endsWith('termica') ? 'termica' : 'visible';
-    return { productId: GENERIC_ID, generic: defaultGeneric(kind), position, bearingDeg: 0, heightM: kind === 'termica' ? 4 : 3.5, tiltDeg: DEFAULT_TILT_DEG, tiltAuto: false, tiltLimited: true };
+    const kind = productId.endsWith('termica') ? 'termica' : productId.endsWith('biespectro') ? 'biespectro' : 'visible';
+    return { productId: GENERIC_ID, generic: defaultGeneric(kind), position, bearingDeg: 0, heightM: kind === 'visible' ? 3.5 : 4, tiltDeg: DEFAULT_TILT_DEG, tiltAuto: false, tiltLimited: true };
   }
   const p = productById(productId);
   if (!p) return 'Producto no encontrado en el catálogo';

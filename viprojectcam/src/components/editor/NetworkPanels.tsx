@@ -217,7 +217,9 @@ function RadioProfileSection({ li, project, floor }: { li: LinkInfo; project: Pr
       <div className="text-[10px] text-stone-500">{`${km(p.D)} · morado: 1.ª zona de Fresnel (discontinua: el 60 % que debe quedar libre) · rojo: obstáculo dentro`}</div>
       <p className="mt-1 text-xs text-slate-600">
         {p.worst < 0.6
-          ? `${p.worst < 0 ? 'El obstáculo corta la línea' : 'El peor punto está'} a ${fmtM(p.worstD, 0)} de ${a.label}. Subiendo los dos mástiles unos ${fmtM(Math.ceil(extra * 2) / 2, 1)} se despeja el 60 %.`
+          ? p.worst < 0
+            ? `El obstáculo corta la línea a ${fmtM(p.worstD, 0)} de ${a.label}. Subiendo los dos mástiles unos ${fmtM(Math.ceil(extra * 2) / 2, 1)} se despeja el 60 %.`
+            : `El peor punto está a ${fmtM(p.worstD, 0)} de ${a.label}. Subiendo los dos mástiles unos ${fmtM(Math.ceil(extra * 2) / 2, 1)} se despeja el 60 %.`
           : 'La línea entre antenas y el 60 % de la 1.ª zona de Fresnel (línea discontinua) pasan por encima del relieve y de los muros.'}
       </p>
       <p className="mt-1 text-[10px] text-stone-500">{p.terrain ? 'Relieve EU-DEM (~25 m) con la curvatura de la Tierra. No incluye edificios ni árboles: márcalos con muros con su altura.' : 'Relieve desactivado en el proyecto: se supone suelo llano (solo muros y curvatura).'}</p>

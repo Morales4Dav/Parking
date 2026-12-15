@@ -169,6 +169,12 @@ export interface PlacedCamera {
   blindCover?: boolean;
   /** Cámara auxiliar de otra (la del ángulo ciego): va en su mismo poste y la mueve su principal. */
   parentId?: string;
+  /**
+   * Alimentación: PoE (por defecto, desde un switch PoE) o panel solar + batería. Con solar,
+   * consumo medio de día y de noche escrito por el usuario (si no, el de la ficha) y kit elegido
+   * (si no, el recomendado).
+   */
+  power?: { mode: 'poe' | 'solar'; dayW?: number; nightW?: number; kitId?: string };
   notes?: string;
   locked?: boolean;
   color?: string;
@@ -258,4 +264,6 @@ export interface CameraProduct {
   lpr?: boolean;
   /** Canales extra (cámaras que graban 2 canales). */
   channels?: ChannelSpec[];
+  /** Consumo de la ficha web: máximo, sin IR (día), medio 24 h; y qué tensión admite. */
+  power?: { maxW?: number; dayW?: number; avgW?: number; src: 'ficha' | 'va'; dc12?: boolean; dc24?: boolean; poeOnly?: boolean; text?: string };
 }
